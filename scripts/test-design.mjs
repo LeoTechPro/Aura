@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFile} from "node:fs/promises";
+import worker from "../dist/server/index.js";
+const origin="https://aura.example";
+const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
+test("public font routes match original licensed WOFF2 assets byte for byte",async()=>{
+ for(const name of ["intDataDisplay-Regular.woff2","intDataDisplay-Medium.woff2","intDataDisplay-SemiBold.woff2","intDataDisplay-Bold.woff2","intData-Font-License-1.0-0.1.4.txt"]){
+  const res=await worker.fetch(new Request(origin+"/fonts/"+name));
+  const local=await readFile(new URL("../assets/fonts/"+name,import.meta.url));
+  assert.equal(res.status,200);assert.equal(sha(Buffer.from(await res.arrayBuffer())),sha(local));
+ }
+});
+test("font attribution and local theme controls on page",async()=>{
+ const res=await worker.fetch(new Request(origin));const html=await res.text();
+ assert.match(html,/href="https:\/\/intdata.pro\//);assert.match(html,/Лицензия шрифта/);assert.match(html,/data-theme="system"/);assert.match(html,/data-theme="light"/);assert.match(html,/data-theme="dark"/);assert.match(res.headers.get("content-security-policy"),/font-src 'self'/);
+ const css=await (await worker.fetch(new Request(origin+"/assets/aura-theme.css"))).text();assert.match(css,/intData Display/);assert.match(css,/--id-control:44px/);assert.match(css,/prefers-color-scheme:dark/);
+});
+function luminance(hex){const rgb=hex.match(/../g).map(x=>parseInt(x,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;}
+function ratio(a,b){const x=luminance(a.slice(1)),y=luminance(b.slice(1));return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
+test("Aura night and day text and action contrast",async()=>{
+ const css=await readFile(new URL("../assets/aura-theme.css",import.meta.url),"utf8");
+ const palettes=css.split("--id-bg:").slice(1).map(x=>Object.fromEntries([...("--id-bg:"+x).matchAll(/--id-([a-z-]+):\s*(#[0-9a-f]{6})(?:;|\b)/gi)].map(m=>[m[1],m[2]])));
+ assert.equal(palettes.length,3);
+ for(const p of palettes)for(const [a,b] of [["text","bg"],["text","surface"],["muted","bg"],["muted","surface"],["on-primary","primary"],["on-accent","accent"]])assert.ok(ratio(p[a],p[b])>=4.5,a+" "+b+" "+ratio(p[a],p[b]));
+});

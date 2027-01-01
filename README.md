@@ -7,7 +7,10 @@ Node.js 24 and Bash, no dependencies:
 ```sh
 npm run build
 npm run validate
-node --test scripts/test-site.mjs
+npm test
 ```
 
 Site hosting is configured for ChatGPT Sites in `.openai/hosting.json`. The app uses the platform's authenticated MCP caller context and does not store personal data or invoke paid model APIs. The public website can be used without sign-in. No secrets or personal workflows are included. License: Apache-2.0.
+
+## Aura appearance
+The shared `assets/aura-theme.css` maps intData Design 1.3.0 semantic tokens (geometry, scale, timing, controls) to an independent violet Aura palette, with Modern glass and system/day/night. The proprietary full intData Design package and private project materials are not distributed. The four WOFF2 assets are redistributed under the separate intData Font License 1.0 (0.1.4); retain attribution and license. Apache-2.0 covers Aura source, not the fonts.

@@ -1,0 +1,27 @@
+/* Aura theme: semantic token adapter to intData Design 1.3.0.
+   Original geometry, typography scale, timing and control size; Aura-specific palette.
+   The private design library is not vendored in this repository. */
+@font-face{font-family:"intData Display";src:url("/fonts/intDataDisplay-Regular.woff2") format("woff2");font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:"intData Display";src:url("/fonts/intDataDisplay-Medium.woff2") format("woff2");font-style:normal;font-weight:500;font-display:swap}
+@font-face{font-family:"intData Display";src:url("/fonts/intDataDisplay-SemiBold.woff2") format("woff2");font-style:normal;font-weight:600;font-display:swap}
+@font-face{font-family:"intData Display";src:url("/fonts/intDataDisplay-Bold.woff2") format("woff2");font-style:normal;font-weight:700;font-display:swap}
+:root{
+ --id-radius-xs:5px;--id-radius-sm:8px;--id-radius:13px;--id-radius-lg:22px;--id-radius-xl:30px;--id-control:44px;
+ --id-font:"intData Display","Segoe UI",system-ui,sans-serif;--id-mono:"Cascadia Code","SFMono-Regular",Consolas,monospace;
+ --id-ease:cubic-bezier(.17,.8,.2,1);--id-fast:160ms;--id-slow:320ms;
+ --id-space-0:0px;--id-space-1:4px;--id-space-2:8px;--id-space-3:12px;--id-space-4:16px;--id-space-5:20px;--id-space-6:24px;--id-space-7:32px;--id-space-8:40px;--id-space-9:48px;--id-space-10:64px;--id-space-11:80px;
+ --id-type-0:12px;--id-type-1:14px;--id-type-2:16px;--id-type-3:19px;--id-type-4:23px;--id-type-5:29px;--id-type-6:36px;--id-type-7:46px;--id-type-8:60px;
+ color-scheme:light;
+ --id-bg:#f8f5fc;--id-surface:#fffcff;--id-raised:#ffffff;--id-well:#f1ebf7;--id-hover:#efe2fb;--id-border:#d8c8e7;--id-border-strong:#856d96;--id-text:#2a163c;--id-muted:#645070;--id-accent:#694397;--id-on-accent:#ffffff;--id-primary:#70469e;--id-on-primary:#ffffff;--id-focus:#694397;--id-good:#16653e;--id-danger:#a82e4d;--id-warn:#875008;--id-info:#225d92;
+ --id-shadow-color:#3a25492b;--id-shadow:0 8px 25px #4224590a,inset 0 1px 0 #ffffffbf;--id-glass:linear-gradient(130deg,#f3e8faec 0%,#fffcffe8 53%,#fcf8fff0 100%);
+}
+@media(prefers-color-scheme:dark){:root:not([data-id-theme="light"]){
+ color-scheme:dark;
+ --id-bg:#190f2a;--id-surface:#272037;--id-raised:#342a48;--id-well:#1c162b;--id-hover:#3a304f;--id-border:#51415f;--id-border-strong:#89729a;--id-text:#f8f3ff;--id-muted:#c9bed8;--id-accent:#d5b3ff;--id-on-accent:#251632;--id-primary:#d7b5f8;--id-on-primary:#251632;--id-focus:#e9d1ff;--id-good:#9af4b4;--id-danger:#ff9ba7;--id-warn:#ffcf82;--id-info:#a2d9ff;
+ --id-shadow-color:#090318b3;--id-shadow:0 10px 24px #08051435,inset 0 1px 0 #f7eaff0b;--id-glass:linear-gradient(130deg,#49365ed9 0%,#2d2243d9 43%,#20172fec 100%);
+}}
+:root[data-id-theme="dark"]{
+ color-scheme:dark;
+ --id-bg:#190f2a;--id-surface:#272037;--id-raised:#342a48;--id-well:#1c162b;--id-hover:#3a304f;--id-border:#51415f;--id-border-strong:#89729a;--id-text:#f8f3ff;--id-muted:#c9bed8;--id-accent:#d5b3ff;--id-on-accent:#251632;--id-primary:#d7b5f8;--id-on-primary:#251632;--id-focus:#e9d1ff;--id-good:#9af4b4;--id-danger:#ff9ba7;--id-warn:#ffcf82;--id-info:#a2d9ff;
+ --id-shadow-color:#090318b3;--id-shadow:0 10px 24px #08051435,inset 0 1px 0 #f7eaff0b;--id-glass:linear-gradient(130deg,#49365ed9 0%,#2d2243d9 43%,#20172fec 100%);
+}
