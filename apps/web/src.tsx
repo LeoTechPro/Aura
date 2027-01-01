@@ -27,7 +27,7 @@ const botLink = botName && /^[a-z][a-z0-9_]{1,28}bot$/i.test(botName)
   ? 'https://t.me/' + botName + '?start=aura' : undefined;
 const nav = [{id:'today',label:'Сегодня'},{id:'goals',label:'Цели'},{id:'week',label:'Неделя'}] as const;
 type Tab = typeof nav[number]['id'];
-type Mutation = (id: string, fn: (key:string)=>Promise<Today>, message: string) => Promise<boolean>;
+type Mutation = (id: string, fn: (key:string)=>Promise<Today>, message: string, announcedInline?:boolean) => Promise<boolean>;
 type Shared = { today: Today; busy: boolean; mutate: Mutation };
 const failure = (e: unknown) => e instanceof ApiError ? e.message : 'Не удалось загрузить данные. Попробуй ещё раз.';
 
@@ -56,7 +56,7 @@ function StepComposer({today,busy,mutate,goals}:{goals:()=>void} & Shared) {
   const [minutes, setMinutes] = useState(String(suggestion.minutes));
   const goal = today.goals.find(g=>g.id === suggestion.goalId);
   const select = (value: ActionSuggestion & {custom?:true}) =>
-    mutate('action:'+JSON.stringify(value),key=>commands(day).confirmAction({day,...value},key),'Шаг выбран.');
+    mutate('action:'+JSON.stringify(value),key=>commands(day).confirmAction({day,...value},key),'Шаг выбран.',true);
   if (custom) return <form className="action-card form-card" onSubmit={e=>{
     e.preventDefault();
     if (text.trim()) void select({text:text.trim(),goalId:goalId||null,minutes:Number(minutes),custom:true});
@@ -107,10 +107,10 @@ function Pending({action,today,busy,mutate}:Shared & {action:Action}) {
     <h3>{action.text}</h3>
     {goal && !action.text.includes(goal.title) && <div className="goal-line"><Icon name="goals" size={18}/>{goal.title}</div>}
     <div className="action-buttons">
-      <button className="primary" disabled={busy} onClick={()=>void mutate('done:'+id,k=>commands(today.day).setActionStatus(id,'done',k),'Шаг выполнен.')}>
+      <button className="primary" disabled={busy} onClick={()=>void mutate('done:'+id,k=>commands(today.day).setActionStatus(id,'done',k),'Шаг выполнен.',true)}>
         <Icon name="check" size={20}/> Готово
       </button>
-      <button className="secondary" aria-label="Пропустить шаг" disabled={busy} onClick={()=>void mutate('skipped:'+id,k=>commands(today.day).setActionStatus(id,'skipped',k),'Шаг пропущен.')}>Пропустить</button>
+      <button className="secondary" aria-label="Пропустить шаг" disabled={busy} onClick={()=>void mutate('skipped:'+id,k=>commands(today.day).setActionStatus(id,'skipped',k),'Шаг пропущен.',true)}>Пропустить</button>
       <button className="text-button" disabled={busy} onClick={()=>void mutate('reminder:'+id+':'+!due,k=>commands(today.day).setReminder(id,!due,k),due?'Напоминание отменено.':'Бот напомнит один раз в Telegram.')}>
         <Icon name="bell" size={19}/>{due?'Отменить напоминание на '+due:'Напомнить через '+action.minutes+' мин'}
       </button>
@@ -118,25 +118,52 @@ function Pending({action,today,busy,mutate}:Shared & {action:Action}) {
   </article>;
 }
 
+function History({rows}:{rows:Action[]}) {
+  const [open,setOpen] = useState(false);
+  const visible = rows.slice(open ? 0 : -2).reverse();
+  return <section className="completed" aria-label="История за сегодня">
+    <button className="history-toggle" aria-expanded={open} aria-controls="history"
+      onClick={()=>setOpen(!open)}>
+      <span>Итоги дня · {rows.length}</span>
+      <span>{open?'Свернуть':'Подробнее'}</span>
+    </button>
+    <div id="history">
+      {visible.map(a=><div key={a.id} className="completed-row">
+        <Icon name={a.status==='done'?'check':'close'} size={17}/>
+        <span className="history-title">{a.text}
+          {open && <small>{a.minutes} мин · {new Date(a.createdAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</small>}
+        </span>
+        <span className="history-status">{a.status==='done'?'Готово':'Пропуск'}</span>
+      </div>)}
+    </div>
+  </section>;
+}
+
 function TodayView({goals,...shared}:Shared & {goals:()=>void}) {
   const {today,busy} = shared;
   const {day,actions} = today;
   const pending = actions.filter(a=>a.status==='pending');
   const resolved = actions.filter(a=>a.status!=='pending');
+  const previous = useRef({pending:pending.length,resolved:resolved.length});
+  useEffect(()=>{
+    const focus = resolved.length>previous.current.resolved ? '.history-toggle'
+      : pending.length>previous.current.pending ? '.action-buttons .primary' : '';
+    previous.current={pending:pending.length,resolved:resolved.length};
+    if (focus) {
+      const node=document.querySelector<HTMLButtonElement>(focus);
+      node?.focus({preventScroll:true});
+      node?.scrollIntoView({block:'nearest'});
+    }
+  },[pending.length,resolved.length]);
   return <>
     <section className="greeting greeting-today"><h1>Сегодня.</h1><p className="eyebrow">{dayLabel(day)}</p></section>
     <CheckinCard today={today} busy={busy} save={value=>
-      shared.mutate('checkin:'+JSON.stringify(value),k=>commands(day).checkin(value,k),'Отметка сохранена.')
+      shared.mutate('checkin:'+JSON.stringify(value),k=>commands(day).checkin(value,k),'Отметка сохранена.',true)
     }/>
 
-    {pending.length ? pending.map(action=><Pending key={action.id} action={action} {...shared}/>) :
-      <StepComposer {...shared} goals={goals}/>}
-    {resolved.length>0&&<section className="completed"><h2>Итоги дня</h2>
-      {resolved.map(a=><div key={a.id} className="completed-row">
-        <Icon name={a.status==='done'?'check':'close'} size={18}/><span>{a.text}</span>
-        <span className="muted">{a.status==='done'?'Готово':'Пропуск'}</span>
-      </div>)}
-    </section>}
+    {pending.map(action=><Pending key={action.id} action={action} {...shared}/>)}
+    {resolved.length>0 && <History rows={resolved}/>}
+    {pending.length===0 && <StepComposer {...shared} goals={goals}/>}
   </>;
 }
 
@@ -268,6 +295,7 @@ function App({reset}:{reset:()=>void}) {
   const [records,setRecords] = useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
+  const [announcedInline,setAnnouncedInline] = useState(false);
   const [busy,setBusy] = useState(false);
   const inFlight = useRef(false);
   const keys = useRef(new Map<string,string>());
@@ -324,7 +352,7 @@ function App({reset}:{reset:()=>void}) {
     if (error) pane.current?.querySelector('[role=alert]')?.scrollIntoView({block:'nearest'});
   },[error]);
 
-  const mutate:Mutation = async (id,fn,message) => {
+  const mutate:Mutation = async (id,fn,message,inline=false) => {
     if(inFlight.current)return false;
     inFlight.current=true;setBusy(true);setError('');setNotice('');
     ++generation.current;
@@ -332,7 +360,7 @@ function App({reset}:{reset:()=>void}) {
       let key = keys.current.get(id);
       if (!key) {key=requestKey();keys.current.set(id,key);}
       const next = await fn(key);
-      keys.current.delete(id);setNotice(message);
+      keys.current.delete(id);setNotice(message);setAnnouncedInline(inline);
       setToday(next);
       return true;
     } catch (e) {
@@ -364,7 +392,7 @@ function App({reset}:{reset:()=>void}) {
       {tab==='goals'&&<GoalsView {...shared} back={()=>navigate('today')}/>}
       {tab==='week'&&<WeekView day={day} expired={expired}/>}
       {error&&<Banner message={error} action={recover}/>}
-      <p className={notice==='Отметка сохранена.'?'visually-hidden':'notice'} role="status">{busy?'Сохраняем…':notice}</p>
+      <p className={announcedInline?'visually-hidden':'notice'} role="status">{busy?'Сохраняем…':notice}</p>
     </main>
     </div>
     <nav className="bottom-nav" aria-label="Основная навигация">{nav.map(item=>
