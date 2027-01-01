@@ -17,20 +17,48 @@ const tools = [
 const rpc = (id,result) => Response.json({jsonrpc:"2.0",id,result},{headers:{"cache-control":"no-store"}});
 const err = (id,code,message) => Response.json({jsonrpc:"2.0",id,error:{code,message}},{headers:{"cache-control":"no-store"}});
 const content = (value,isError=false) => ({content:[{type:"text",text:typeof value==="string"?value:JSON.stringify(value)}],...(isError?{isError:true}:{})});
+// Enforce the decoded limit even for chunked requests or a missing Content-Length.
+// Stop reading overlong bodies before copying them to a single string.
+async function readRequest(request) {
+  const maxChars = 16000, maxBytes = 4 * maxChars;
+  if (Number(request.headers.get("content-length")) > maxBytes) return null;
+  if (!request.body) return "";
+  const decoder = new TextDecoder("utf-8", {fatal:true});
+  let raw = "", bytes = 0;
+  for await (const chunk of request.body) {
+    bytes += chunk.byteLength;
+    if (bytes > maxBytes) return null;
+    raw += decoder.decode(chunk, {stream:true});
+    if (raw.length > maxChars) return null;
+  }
+  return raw + decoder.decode();
+}
+
 async function mcp(request) {
   if(request.method!=="POST") return new Response("Method not allowed",{status:405,headers:{allow:"POST"}});
   let x;
-  try {const raw=await request.text(); if(raw.length>16000) return err(null,-32600,"Request too large"); x=JSON.parse(raw);} catch {return err(null,-32700,"Invalid JSON");}
-  if(!x || Array.isArray(x) || x.jsonrpc!=="2.0" || typeof x.method!=="string") return err(x?.id??null,-32600,"Invalid request");
-  const id=x.id??null;
+  try {
+    const raw = await readRequest(request);
+    if (raw === null) return err(null,-32600,"Request too large");
+    x = JSON.parse(raw);
+  } catch { return err(null,-32700,"Invalid JSON"); }
+  const id = x?.id ?? null;
+  if (id !== null && typeof id !== "string" && !Number.isSafeInteger(id)) return err(null,-32600,"Invalid request");
+  if (!x || Array.isArray(x) || x.jsonrpc!=="2.0" || typeof x.method!=="string") return err(id,-32600,"Invalid request");
   if(x.method==="server/discover") return rpc(id,{supportedVersions:["2026-07-28"],capabilities:{tools:{}}});
   if(x.method==="initialize") return rpc(id,{protocolVersion:"2026-07-28",capabilities:{tools:{}},serverInfo:{name:"Aura",version:"0.1.0"}});
   if(x.method==="notifications/initialized") return new Response(null,{status:204});
   if(x.method==="tools/list") return rpc(id,{tools});
   if(x.method==="ping") return rpc(id,{});
   if(x.method!=="tools/call") return err(id,-32601,"Method not found");
-  if(!request.headers.get("oai-authenticated-user-id")) return rpc(id,content("Войдите в ChatGPT, чтобы использовать инструмент.",true));
-  const args=x.params?.arguments??{};
+  if(!request.headers.get("oai-authenticated-user-id")?.trim()) return rpc(id,content("Войдите в ChatGPT, чтобы использовать инструмент.",true));
+  const tool = tools.find(t => t.name === x.params?.name);
+  if (!tool) return rpc(id,content("Неизвестный инструмент",true));
+  const {arguments:args = {}} = x.params;
+  if (!args || typeof args !== "object" || Array.isArray(args) ||
+      Object.keys(args).some(k => !Object.hasOwn(tool.inputSchema.properties,k))) {
+    return rpc(id,content("Проверьте параметры инструмента.",true));
+  }
   try {
     if(x.params?.name==="aura_status") return rpc(id,content({product:"Aura",telegram:BOT,source:REPO,site:"public",telegram_data_connected:false,personal_records_available:false,model_cost:"no model calls"}));
     if(x.params?.name==="aura_plan_step") return rpc(id,content(planStep(args.goal,args.energy)));
