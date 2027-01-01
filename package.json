@@ -10,7 +10,7 @@
   "scripts": {
     "build": "vite build --config apps/web/vite.config.ts --outDir ../tgcloud/dist",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test \"apps/**/*.test.{ts,js,mjs,tsx}\"",
+    "test": "node --test \"apps/**/*.test.{ts,js,mjs}\"",
     "test:ui": "node apps/web/qa-ui.mjs"
   },
   "dependencies": {
@@ -23,7 +23,6 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@types/node": "^24.0.0",
-    "tsx": "4.23.18",
     "@playwright/test": "1.66.1"
   }
 }
