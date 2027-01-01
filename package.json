@@ -1,0 +1,11 @@
+{
+  "name": "aura-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "test": "node --test scripts/test-site.mjs"
+  },
+  "version": "0.1.0"
+}
