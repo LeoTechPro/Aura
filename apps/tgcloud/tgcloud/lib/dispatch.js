@@ -7,7 +7,7 @@ const fields = {
   week: ['day'],
   addGoal: ['title', 'key'],
   archiveGoal: ['id', 'key'],
-  checkin: ['day', 'mood', 'energy', 'note', 'key'],
+  checkin: ['day', 'mood', 'energy', 'note', 'quick', 'key'],
   confirmAction: ['day', 'goalId', 'text', 'minutes', 'custom', 'key'],
   setActionStatus: ['id', 'status', 'key'],
   setReminder: ['id', 'enabled', 'key'],

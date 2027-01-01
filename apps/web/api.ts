@@ -1,4 +1,4 @@
-import type { AuraApi, Today, CheckinInput, ActionSuggestion } from '../../packages/contracts/index.ts';
+import type { AuraApi, Today, CheckinInput, QuickCheckin, ActionSuggestion } from '../../packages/contracts/index.ts';
 import { localDay } from './model.ts';
 
 type Failure = { status?: number; parameters?: { code?: string } };
@@ -84,7 +84,7 @@ export function commands(day?: string) {
   return {
     addGoal: (title:string, key:string) => send('addGoal', {title,key}),
     archiveGoal: (id:string, key:string) => send('archiveGoal', {id,key}),
-    checkin: (input:CheckinInput, key:string) => send('checkin', {...input,key}),
+    checkin: (input:CheckinInput|QuickCheckin, key:string) => send('checkin', {...input,key}),
     confirmAction: (input:ActionSuggestion & {day:string;custom?:true}, key:string) =>
       send('confirmAction', {...input,key}),
     setActionStatus: (id:string, status:'done'|'skipped', key:string) =>

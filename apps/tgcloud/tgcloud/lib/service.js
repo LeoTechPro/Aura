@@ -37,7 +37,16 @@ export function createAuraService(db, owner, tasks) {
     },
     async checkin(input, key) {
       const entry = normalizeCheckin(input);
-      return write('checkin', key, entry, () => ({ value: fresh(entry) }));
+      if (input.quick === undefined) return write('checkin', key, entry, () => ({ value: fresh(entry) }));
+      if (input.quick !== true || !entry.mood || Object.hasOwn(input, 'energy') || Object.hasOwn(input, 'note')) {
+        invalid('A quick check-in only changes the mood.');
+      }
+      const { day, mood } = entry;
+      // Preserve the latest details inside the same optimistic update as the new mood.
+      return write('checkin', key, { day, mood, quick:true }, async () => {
+        const { checkin } = await data.daily(day);
+        return { value:fresh({ day, mood, energy:checkin?.energy ?? null, note:checkin?.note ?? null }) };
+      });
     },
     async confirmAction(input, key) {
       const proposal = normalizeSuggestion(input);

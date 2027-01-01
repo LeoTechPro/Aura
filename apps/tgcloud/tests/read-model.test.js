@@ -52,3 +52,25 @@ test('dashboard reply uses one dispatch. Retry after failed projection does not 
   assert.equal(ledger.length, 1);
   assert.deepEqual(JSON.parse(ledger[0].result_json), result.checkin);
 });
+
+test('one-tap mood preserves the latest details from the same day and owner', async t => {
+  const { sqlite, a, b } = setup(); t.after(() => sqlite.close());
+  const day = '2027-01-02', tap = { day, mood:'good', quick:true };
+  await a.checkin({ day:'2027-01-01', note:'yesterday' }, 'old');
+  await b.checkin({ day, note:'other', energy:'high' }, 'other');
+  const first = await a.checkin(tap, 'quick');
+  assert.equal(first.energy, null);
+  assert.equal(first.note, null);
+  await a.checkin({ day, energy:'low', note:'Current note' }, 'details');
+  const next = await a.checkin({ ...tap, mood:'great' }, 'another');
+  assert.equal(next.note, 'Current note');
+  assert.equal(next.energy, 'low');
+  assert.equal(next.mood, 'great');
+  assert.deepEqual(await a.checkin(tap, 'quick'), first);
+  assert.equal((await a.today(day)).checkin.mood, 'great');
+  assert.equal((await a.week(day))[6].checkinCount, 3);
+  for (const change of [{ quick:false }, { note:'incorrect' }, { energy:null }, { mood:null }]) {
+    await assert.rejects(a.checkin({ ...tap, ...change }, 'invalid'), {code:'INVALID_INPUT'});
+  }
+  assert.equal((await b.today(day)).checkin.note, 'other');
+});

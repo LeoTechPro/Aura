@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Action, ActionSuggestion, CheckinInput, DaySummary, Today } from '../../packages/contracts/index.ts';
+import type { Action, ActionSuggestion, DaySummary, Today } from '../../packages/contracts/index.ts';
 import { ApiError, commands, liveApi as api, requestKey, telegram } from './api.ts';
-import { dayLabel, energyLabel, ENERGIES, hasRecord, localDay, meaningful, moodLabel, MOODS, weekRows } from './model.ts';
+import { dayLabel, energyLabel, hasRecord, localDay, moodLabel, weekRows } from './model.ts';
+import { CheckinCard } from './CheckinCard.tsx';
 import './aura-theme.css';
 import './style.css';
 
@@ -11,7 +12,6 @@ const iconPaths: Record<string,React.ReactNode> = {
   goals:<><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></>,
   week:<><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m5 4h3m3 0h3m-9 4h3"/></>,
   arrow:<path d="M5 12h14m-6-6 6 6-6 6"/>,
-  left:<path d="M19 12H5m6-6-6 6 6 6"/>,
   check:<path d="m5 12 4 4L19 6"/>,
   plus:<path d="M12 5v14M5 12h14"/>,
   info:<><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></>,
@@ -22,27 +22,6 @@ const iconPaths: Record<string,React.ReactNode> = {
 function Icon({name,size=22}:{name:string;size?:number}) { return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{iconPaths[name]}</svg>; }
 function Logo(){ return <div className="brand"><svg aria-hidden="true" width="35" height="35" viewBox="0 0 40 40"><defs><linearGradient id="logo" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#d3acff"/><stop offset="1" stopColor="#70469e"/></linearGradient></defs><path fill="url(#logo)" d="M20 2C6 2 2 13 3 21c1 10 10 17 20 16 11-2 15-12 14-20-2-9-9-15-17-15ZM20 11c5 0 9 4 9 9s-4 9-9 9-9-4-9-9 4-9 9-9Z"/><circle cx="31" cy="8" r="3" fill="#ffe8b7"/></svg><span>Aura<span className="brand-dot">.</span></span></div>; }
 function Banner({message,action}:{message:string;action?:React.ReactNode}) { return <div className="error-message" role="alert"><p>{message}</p>{action}</div>; }
-function CheckinView({day,existing,initial,onDraft,save,onCancel,busy,error,recover}:{day:string;existing:Today['checkin'];initial?:CheckinInput;onDraft:(value:CheckinInput)=>void;save:(value:CheckinInput)=>Promise<boolean>;onCancel:()=>void;busy:boolean;error?:string;recover?:React.ReactNode}) {
-  const [step,setStep]=useState(0);
-  const [draft,setDraft]=useState<CheckinInput>(initial??{day,mood:existing?.mood,energy:existing?.energy,note:existing?.note});
-  const heading=useRef<HTMLHeadingElement>(null);
-  useEffect(()=>{heading.current?.focus({preventScroll:true});window.scrollTo(0,0);},[step]);
-  const update=(patch:Partial<CheckinInput>)=>{ const next={...draft,...patch};setDraft(next);onDraft(next); };
-  const submit=()=>{if(meaningful(draft)) void save({...draft,note:draft.note?.trim()||null});};
-  return <main className="checkin-screen">
-    <div className="step-top"><button className="round-button" aria-label="Назад" onClick={()=>step>0?setStep(s=>s-1):onCancel()} disabled={busy}><Icon name="left"/></button><span>Время для себя</span><button className="round-button" aria-label="Закрыть опрос" onClick={onCancel} disabled={busy}><Icon name="close"/></button></div>
-    <div className="progress" aria-label={`Вопрос ${step+1} из 3`}>{[0,1,2].map(n=><span key={n} className={n<=step?'filled':''}/>)}</div>
-    <p className="eyebrow">ВОПРОС {step+1} ИЗ 3</p>
-    <h1 ref={heading} tabIndex={-1}>{['Как ты себя чувствуешь?','Сколько у тебя энергии?','Есть что-то важное?'][step]}</h1>
-    <p className="intro">{['Нет правильного ответа. Выбери то, что ближе сейчас.','Это поможет выбрать посильный следующий шаг.','Можешь добавить пару слов или оставить поле пустым.'][step]}</p>
-    {step<2?<div className="choices" role="group" aria-label={step===0?'Настроение':'Энергия'}>
-      {(step===0?MOODS:ENERGIES).map(option=><button type="button" className={'choice '+((step===0?draft.mood:draft.energy)===option.value?'selected':'')} aria-pressed={(step===0?draft.mood:draft.energy)===option.value} key={option.value} disabled={busy} onClick={()=>update(step===0?{mood:draft.mood===option.value?null:option.value as CheckinInput['mood']}:{energy:draft.energy===option.value?null:option.value as CheckinInput['energy']})}><span className="choice-icon" aria-hidden="true">{option.emoji}</span><span>{option.label}</span><span className="radio-mark">{(step===0?draft.mood:draft.energy)===option.value&&<Icon name="check" size={16}/>}</span></button>)}</div>:
-      <div className="field"><label htmlFor="note">Заметка (необязательно)</label><textarea autoComplete="off" spellCheck={false} id="note" maxLength={500} rows={5} value={draft.note??''} onChange={e=>update({note:e.target.value})} placeholder="Сегодня мне важно…" disabled={busy}/><small>{(draft.note??'').length}/500</small></div>}
-    {error&&<Banner message={error} action={recover}/>}
-    <div className="step-actions">{step<2?<><button className="primary" disabled={busy||!(step===0?draft.mood:draft.energy)} onClick={()=>setStep(s=>s+1)}>Дальше <Icon name="arrow"/></button><button className="secondary" disabled={busy} onClick={()=>setStep(s=>s+1)}>Пропустить вопрос</button>{meaningful(draft)&&<button className="text-button" disabled={busy} onClick={submit}>{busy?'Сохраняем…':'Завершить и сохранить'}</button>}</>:<><button className="primary" disabled={busy||!meaningful(draft)} onClick={submit}>{busy?'Сохраняем…':'Сохранить отметку'} <Icon name="check"/></button><button className="secondary" disabled={busy} onClick={onCancel}>Выйти без сохранения</button></>}</div>
-  </main>;
-}
-
 const botName: string | undefined = import.meta.env.VITE_BOT_USERNAME;
 const botLink = botName && /^[a-z][a-z0-9_]{1,28}bot$/i.test(botName)
   ? 'https://t.me/' + botName + '?start=aura' : undefined;
@@ -128,23 +107,16 @@ function Pending({action,today,busy,mutate}:Shared & {action:Action}) {
   </article>;
 }
 
-function TodayView({start,goals,...shared}:Shared & {start:()=>void;goals:()=>void}) {
+function TodayView({goals,...shared}:Shared & {goals:()=>void}) {
   const {today,busy} = shared;
-  const {day,checkin,actions} = today;
+  const {day,actions} = today;
   const pending = actions.filter(a=>a.status==='pending');
   const resolved = actions.filter(a=>a.status!=='pending');
   return <>
-    <section className="greeting greeting-today"><p className="eyebrow">{dayLabel(day)}</p><h1>Сегодня.</h1>
-      <p className="intro">Не всё сразу. Просто один шаг вперёд.</p>
-    </section>
-    <section className="checkin-card">
-      <div className="orb" aria-hidden="true"><div/></div>
-      <div className="checkin-copy"><span className="eyebrow">ВНУТРЕННИЙ РИТМ</span>
-        <h2>{checkin?'Отметка на сегодня':'Как ты сегодня?'}</h2>
-        <p>{checkin?[checkin.mood&&moodLabel(checkin.mood),checkin.energy&&'Энергия — '+energyLabel(checkin.energy).toLowerCase()].filter(Boolean).join(' · ')||'Заметка сохранена':<><span className="short-hide">Остановись на минуту. </span>Прислушайся к себе.</>}</p>
-        <button className="pill" onClick={start} disabled={busy}>{checkin?'Изменить отметку':'Отметить состояние'} <Icon name="arrow" size={17}/></button>
-      </div>
-    </section>
+    <section className="greeting greeting-today"><h1>Сегодня.</h1><p className="eyebrow">{dayLabel(day)}</p></section>
+    <CheckinCard today={today} busy={busy} save={value=>
+      shared.mutate('checkin:'+JSON.stringify(value),k=>commands(day).checkin(value,k),'Отметка сохранена.')
+    }/>
     <section className="section-title"><h2>Один следующий шаг</h2><span className="tiny-label">НА СЕГОДНЯ</span></section>
     {pending.length ? pending.map(action=><Pending key={action.id} action={action} {...shared}/>) :
       <StepComposer {...shared} goals={goals}/>}
@@ -282,9 +254,7 @@ function App({reset}:{reset:()=>void}) {
   const [phase,setPhase] = useState<'load'|'outside'|'ready'|'error'>('load');
   const [today,setToday] = useState<Today>();
   const [tab,setTab] = useState<Tab>('today');
-  const [checking,setChecking] = useState(false);
   const [records,setRecords] = useState(false);
-  const [draft,setDraft] = useState<CheckinInput>();
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
   const [busy,setBusy] = useState(false);
@@ -295,7 +265,7 @@ function App({reset}:{reset:()=>void}) {
 
   function expired() {
     generation.current++;
-    keys.current.clear();setToday(undefined);setChecking(false);setDraft(undefined);
+    keys.current.clear();setToday(undefined);
     setError(new ApiError('UNAUTHORIZED').message);setPhase('outside');
   }
   async function read() {
@@ -338,7 +308,7 @@ function App({reset}:{reset:()=>void}) {
     window.addEventListener('online',resume);
     return ()=>{generation.current++;client?.offEvent?.('themeChanged', updateTheme);document.removeEventListener('visibilitychange',resume);window.removeEventListener('online',resume);};
   },[]);
-  useEffect(()=>{window.scrollTo(0,0);pane.current?.scrollTo(0,0);},[tab,records,checking,phase]);
+  useEffect(()=>{window.scrollTo(0,0);pane.current?.scrollTo(0,0);},[tab,records,phase]);
   useEffect(()=>{
     if (error) pane.current?.querySelector('[role=alert]')?.scrollIntoView({block:'nearest'});
   },[error]);
@@ -370,15 +340,6 @@ function App({reset}:{reset:()=>void}) {
     <button className="primary" onClick={()=>{setPhase('load');void read();}}>Повторить</button><FontCredit/></main>;
   if (records) return <Records back={()=>setRecords(false)} reset={reset} expired={expired}/>;
   const recover = <button className="secondary" onClick={()=>void read()} disabled={busy}>Обновить данные</button>;
-  if (checking) return <div className="app-shell">
-    <CheckinView day={day} existing={today.checkin} initial={draft} onDraft={setDraft} busy={busy} error={error} recover={recover}
-      onCancel={()=>{setChecking(false);setDraft(undefined);setError('');}}
-      save={async value=>{
-        const ok=await mutate('checkin:'+JSON.stringify(value),k=>commands(day).checkin(value,k),'Отметка сохранена.');
-        if(ok){setDraft(undefined);setChecking(false);}
-        return ok;
-      }}/>
-  </div>;
   const navigate = (next: Tab) => {setTab(next);setError('');setNotice('');};
   const shared = {today,busy,mutate};
   return <div className="app-shell dashboard">
@@ -388,11 +349,11 @@ function App({reset}:{reset:()=>void}) {
       <button className="round-button" onClick={()=>setRecords(true)} aria-label="Об Aura и моих записях" disabled={busy}><Icon name="info"/></button>
     </header>
     <main className="content" id="main">
-      {tab==='today'&&<TodayView {...shared} start={()=>{setChecking(true);setError('');setNotice('');}} goals={()=>navigate('goals')}/>}
+      {tab==='today'&&<TodayView {...shared} goals={()=>navigate('goals')}/>}
       {tab==='goals'&&<GoalsView {...shared} back={()=>navigate('today')}/>}
       {tab==='week'&&<WeekView day={day} expired={expired}/>}
       {error&&<Banner message={error} action={recover}/>}
-      <p className="notice" role="status">{busy?'Сохраняем…':notice}</p>
+      <p className={notice==='Отметка сохранена.'?'visually-hidden':'notice'} role="status">{busy?'Сохраняем…':notice}</p>
     </main>
     </div>
     <nav className="bottom-nav" aria-label="Основная навигация">{nav.map(item=>

@@ -1,10 +1,10 @@
-import type { Action, CheckinInput, DaySummary, Energy, Mood, Today } from '../../packages/contracts/index.ts';
-export const MOODS: Array<{ value: Mood; label: string; emoji: string }> = [
-  {value:'low',label:'Тяжело',emoji:'☁️'}, {value:'uneasy',label:'Неспокойно',emoji:'〰️'},
-  {value:'neutral',label:'Ровно',emoji:'◯'}, {value:'good',label:'Хорошо',emoji:'🌤️'}, {value:'great',label:'Отлично',emoji:'☀️'}
+import type { CheckinInput, DaySummary, Energy, Mood } from '../../packages/contracts/index.ts';
+export const MOODS: Array<{ value: Mood; label: string }> = [
+  {value:'low',label:'Тяжело'}, {value:'uneasy',label:'Тревожно'},
+  {value:'neutral',label:'Ровно'}, {value:'good',label:'Хорошо'}, {value:'great',label:'Отлично'}
 ];
-export const ENERGIES: Array<{ value: Energy; label: string; emoji: string }> = [
-  {value:'low',label:'Мало',emoji:'◔'}, {value:'medium',label:'Достаточно',emoji:'◑'}, {value:'high',label:'Много',emoji:'●'}
+export const ENERGIES: Array<{ value: Energy; label: string }> = [
+  {value:'low',label:'Мало'}, {value:'medium',label:'Достаточно'}, {value:'high',label:'Много'}
 ];
 export function localDay(date = new Date()): string {
   return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
@@ -28,6 +28,5 @@ export function weekRows(day: string, results: DaySummary[]): DaySummary[] {
 export function hasRecord(row: DaySummary): boolean {
   return row.checkinCount > 0 || row.doneCount > 0 || row.skippedCount > 0 || row.pendingCount > 0;
 }
-export function pendingActions(today: Today): Action[] { return today.actions.filter(a=>a.status==='pending'); }
 export function moodLabel(mood: Mood | null): string { return MOODS.find(m=>m.value===mood)?.label ?? 'Не указано'; }
 export function energyLabel(energy: Energy | null): string { return ENERGIES.find(e=>e.value===energy)?.label ?? 'Не указано'; }
