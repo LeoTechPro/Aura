@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CheckinInput, Mood, QuickCheckin, Today } from '../../packages/contracts/index.ts';
 import { ENERGIES, MOODS, energyLabel, meaningful } from './model.ts';
 
@@ -24,6 +24,13 @@ type Details = Pick<CheckinInput,'energy'|'note'> & { clearMood?:boolean };
 
 export function CheckinCard({today:{day,checkin},busy,save}:Props) {
   const [details,edit] = useState<Details>();
+  const [uncertain,setUncertain] = useState(false);
+  useEffect(()=>setUncertain(false),[checkin]);
+  const commit = async (input:CheckinInput | QuickCheckin) => {
+    const ok = await save(input);
+    setUncertain(!ok);
+    return ok;
+  };
   const trigger = useRef<HTMLButtonElement>(null);
   const [expanded, show] = useState(false);
   const input = { day, mood:details?.clearMood?null:checkin?.mood, energy:details?.energy, note:details?.note?.trim()||null };
@@ -32,13 +39,13 @@ export function CheckinCard({today:{day,checkin},busy,save}:Props) {
   return <section className="mood-card" aria-labelledby="mood-label">
     <div className="mood-title">
       <h2 id="mood-label">Как ты сегодня?</h2>
-      {checkin && <span className="saved">✓ Сохранено</span>}
+      {checkin && !uncertain && <span className="saved">✓ Сохранено</span>}
     </div>
     <div className="mood-picker" role="group" aria-label="Нажми, чтобы сохранить настроение">
-      {MOODS.map(({value,label})=><button type="button" key={value} aria-pressed={checkin?.mood===value}
+      {MOODS.map(({value,label})=><button type="button" key={value} aria-pressed={!uncertain && checkin?.mood===value}
         aria-disabled={busy} onClick={async()=>{
-          if (busy || checkin?.mood===value) return;
-          if (await save({day,mood:value,quick:true})) edit(d=>d && {...d,clearMood:false});
+          if (busy || (!uncertain && checkin?.mood===value)) return;
+          if (await commit({day,mood:value,quick:true})) edit(d=>d && {...d,clearMood:false});
         }}><Face mood={value}/><span>{label}</span></button>)}
     </div>
     <button ref={trigger} className="detail-toggle" type="button" aria-controls="details"
@@ -53,7 +60,7 @@ export function CheckinCard({today:{day,checkin},busy,save}:Props) {
     <div id="details" hidden={!expanded}>
       {details && <form className="details-form" onSubmit={async e=>{
         e.preventDefault();
-        if (!busy && meaningful(input) && await save(input)) close();
+        if (!busy && meaningful(input) && await commit(input)) close();
       }} onKeyDown={e=>{if(e.key==='Escape' && !busy) close();}}>
         <fieldset><legend>Сколько сил?</legend>
           <div className="energy-options">

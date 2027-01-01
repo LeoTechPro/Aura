@@ -19,7 +19,7 @@ const browser = await chromium.launch({
 });
 const { sqlite, db, tasks, queue } = setup();
 const requests = [], errors = [];
-let loseOneReply = true;
+let loseNext = 'addGoal';
 const launch = async (id, reject = false) => {
   const page = await browser.newPage({ viewport:{ width:size, height }, colorScheme, locale:'ru-RU', hasTouch:true });
   page.setDefaultTimeout(6000);
@@ -53,7 +53,7 @@ const launch = async (id, reject = false) => {
     if (reject) return route.fulfill({ status:401, json:{ok:false,error_code:401} });
     try {
       const result = await dispatch(name,input,{initData:{user:{id}}},db,tasks);
-      if (name==='addGoal' && loseOneReply) { loseOneReply=false; return route.abort(); }
+      if (name===loseNext) { loseNext=''; return route.abort(); }
       return route.fulfill({ json:{ok:true,result} });
     } catch (e) {
       return route.fulfill({status:400,json:{ok:false,error_code:400,parameters:{code:e.code}}});
@@ -114,6 +114,19 @@ try {
   await click(page,'Ровно');
   await see(page,'Отметка сохранена.');
   assert.equal(await page.getByRole('button',{name:'Ровно'}).getAttribute('aria-pressed'),'true');
+  // The first choice committed, but the client never saw its reply. Make
+  // another choice, then intentionally return to the first one.
+  loseNext='checkin';
+  await click(page,'Хорошо');
+  await see(page,'Нет ответа от Telegram. Проверь связь и повтори запрос.');
+  assert.equal(await page.locator('.mood-picker [aria-pressed=true]').count(),0);
+  for (const mood of ['Тяжело','Хорошо','Ровно']) {
+    await click(page,mood);
+    await see(page,'Отметка сохранена.');
+    assert.equal(await page.getByRole('button',{name:mood}).getAttribute('aria-pressed'),'true');
+  }
+  const moodKeys=requests.filter(r=>r.name==='checkin').map(r=>r.key);
+  assert.equal(new Set(moodKeys).size,5);
   await click(page,'Энергия и заметка');
   await click(page,'Мало');
   await shot(page,'checkin');

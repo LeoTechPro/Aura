@@ -298,7 +298,9 @@ function App({reset}:{reset:()=>void}) {
   const [announcedInline,setAnnouncedInline] = useState(false);
   const [busy,setBusy] = useState(false);
   const inFlight = useRef(false);
-  const keys = useRef(new Map<string,string>());
+  // Only a retry of the same unresolved intent may reuse a key. An intervening
+  // edit supersedes it, even when the user later picks the original value.
+  const keys = useRef(new Map<string,{id:string;key:string}>());
   const generation = useRef(0);
   const pane = useRef<HTMLDivElement>(null);
 
@@ -369,17 +371,19 @@ function App({reset}:{reset:()=>void}) {
     if(localDay()!==day) { reset(); return false; }
     inFlight.current=true;setBusy(true);setError('');setNotice('');
     ++generation.current;
+    const operation = id.split(':',1)[0];
     try {
-      let key = keys.current.get(id);
-      if (!key) {key=requestKey();keys.current.set(id,key);}
+      const prior = keys.current.get(operation);
+      const key = prior?.id===id ? prior.key : requestKey();
+      keys.current.set(operation,{id,key});
       const next = await fn(key);
-      keys.current.delete(id);setNotice(message);setAnnouncedInline(inline);
+      keys.current.delete(operation);setNotice(message);setAnnouncedInline(inline);
       setToday(next);
       return true;
     } catch (e) {
       if (e instanceof ApiError && e.code==='UNAUTHORIZED') expired();
       else {
-        if (e instanceof ApiError && e.code==='REMINDER_UNAVAILABLE') keys.current.delete(id);
+        if (e instanceof ApiError && e.code==='REMINDER_UNAVAILABLE') keys.current.delete(operation);
         setError(failure(e));
       }
       return false;
