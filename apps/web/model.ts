@@ -9,6 +9,12 @@ export const ENERGIES: Array<{ value: Energy; label: string }> = [
 export function localDay(date = new Date()): string {
   return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
 }
+// Use a calendar boundary so daylight-saving days may be 23 or 25 hours.
+export function untilTomorrow(now = new Date()): number {
+  const next = new Date(now);
+  next.setHours(24,0,0,0);
+  return next.getTime() - now.getTime();
+}
 export function daysEnding(day: string): string[] {
   const d = new Date(day+'T12:00:00Z');
   return Array.from({length:7},(_,i) => {

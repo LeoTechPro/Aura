@@ -1,10 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { daysEnding, hasRecord, meaningful, localDay, weekRows } from './model.ts';
+import { daysEnding, hasRecord, meaningful, localDay, untilTomorrow, weekRows } from './model.ts';
 import { liveApi, ApiError, requestKey } from './api.ts';
 test('date groups span exactly seven calendar days across month/year',()=>{
   assert.deepEqual(daysEnding('2027-01-01'),['2026-12-26','2026-12-27','2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01']);
   assert.equal(localDay(new Date(2027,0,1,1,0)), '2027-01-01');
+});
+test('day rollover follows the next local midnight, including daylight saving', t=>{
+  const original=process.env.TZ;
+  t.after(()=>{if(original===undefined)delete process.env.TZ; else process.env.TZ=original;});
+  process.env.TZ='America/New_York';
+  assert.equal(untilTomorrow(new Date(2027,0,1,23,59,59,999)),1);
+  assert.equal(untilTomorrow(new Date(2027,2,14)),23*3600000);
+  assert.equal(untilTomorrow(new Date(2027,10,7)),25*3600000);
 });
 test('meaningful entry supports any question without treating whitespace as answer',()=>{
   assert.equal(meaningful({day:'2027-01-01'}),false);

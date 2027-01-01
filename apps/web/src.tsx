@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Action, ActionSuggestion, DaySummary, Today } from '../../packages/contracts/index.ts';
 import { ApiError, commands, liveApi as api, requestKey, telegram } from './api.ts';
-import { dayLabel, energyLabel, hasRecord, localDay, moodLabel, weekRows } from './model.ts';
+import { dayLabel, energyLabel, hasRecord, localDay, moodLabel, untilTomorrow, weekRows } from './model.ts';
 import { CheckinCard } from './CheckinCard.tsx';
 import './aura-theme.css';
 import './style.css';
@@ -198,7 +198,8 @@ function GoalsView({today,busy,mutate,back}:Shared & {back:()=>void}) {
   </>;
 }
 
-function WeekView({day,expired}:{day:string;expired:()=>void}) {
+function WeekView({today,expired}:{today:Today;expired:()=>void}) {
+  const {day} = today;
   const [results,setResults] = useState<DaySummary[]>();
   const [error,setError] = useState('');
   const [attempt,setAttempt] = useState(0);
@@ -211,7 +212,7 @@ function WeekView({day,expired}:{day:string;expired:()=>void}) {
       else setError(failure(e));
     });
     return ()=>{active=false;};
-  },[day,attempt]);
+  },[today,attempt]);
   const rows = results && weekRows(day,results);
   return <>
     <section className="greeting"><p className="eyebrow">ПОСЛЕДНИЕ 7 ДНЕЙ</p><h1>Твоя неделя.</h1>
@@ -288,7 +289,7 @@ function Records({back,reset,expired}:{back:()=>void;reset:()=>void;expired:()=>
 }
 
 function App({reset}:{reset:()=>void}) {
-  const day = useRef(localDay()).current;
+  const [day] = useState(localDay);
   const [phase,setPhase] = useState<'load'|'outside'|'ready'|'error'>('load');
   const [today,setToday] = useState<Today>();
   const [tab,setTab] = useState<Tab>('today');
@@ -343,9 +344,21 @@ function App({reset}:{reset:()=>void}) {
         else void read();
       }
     };
+    let timer:number;
+    const checkDay = () => {
+      if (localDay()===day) timer=window.setTimeout(checkDay,untilTomorrow());
+      else if (!inFlight.current) reset();
+    };
+    checkDay();
     document.addEventListener('visibilitychange',resume);
     window.addEventListener('online',resume);
-    return ()=>{generation.current++;client?.offEvent?.('themeChanged', updateTheme);document.removeEventListener('visibilitychange',resume);window.removeEventListener('online',resume);};
+    return ()=>{
+      window.clearTimeout(timer);
+      generation.current++;
+      client?.offEvent?.('themeChanged', updateTheme);
+      document.removeEventListener('visibilitychange',resume);
+      window.removeEventListener('online',resume);
+    };
   },[]);
   useEffect(()=>{window.scrollTo(0,0);pane.current?.scrollTo(0,0);},[tab,records,phase]);
   useEffect(()=>{
@@ -354,6 +367,7 @@ function App({reset}:{reset:()=>void}) {
 
   const mutate:Mutation = async (id,fn,message,inline=false) => {
     if(inFlight.current)return false;
+    if(localDay()!==day) { reset(); return false; }
     inFlight.current=true;setBusy(true);setError('');setNotice('');
     ++generation.current;
     try {
@@ -370,7 +384,10 @@ function App({reset}:{reset:()=>void}) {
         setError(failure(e));
       }
       return false;
-    } finally {inFlight.current=false;setBusy(false);}
+    } finally {
+      inFlight.current=false;setBusy(false);
+      if (localDay()!==day) reset();
+    }
   };
   if (phase==='outside') return <OpenInTelegram error={error}/>;
   if (phase==='load') return <main className="auth-shell"><Logo/><div className="loader" aria-hidden="true"/><p role="status">Загружаем Aura…</p></main>;
@@ -390,7 +407,7 @@ function App({reset}:{reset:()=>void}) {
     <main className="content" id="main">
       {tab==='today'&&<TodayView {...shared} goals={()=>navigate('goals')}/>}
       {tab==='goals'&&<GoalsView {...shared} back={()=>navigate('today')}/>}
-      {tab==='week'&&<WeekView day={day} expired={expired}/>}
+      {tab==='week'&&<WeekView today={today} expired={expired}/>}
       {error&&<Banner message={error} action={recover}/>}
       <p className={announcedInline?'visually-hidden':'notice'} role="status">{busy?'Сохраняем…':notice}</p>
     </main>
