@@ -12,9 +12,9 @@ test("public font routes match original licensed WOFF2 assets byte for byte",asy
   assert.equal(res.status,200);assert.equal(sha(Buffer.from(await res.arrayBuffer())),sha(local));
  }
 });
-test("font attribution and local theme controls on page",async()=>{
+test("font attribution and local theme assets on page",async()=>{
  const res=await worker.fetch(new Request(origin));const html=await res.text();
- assert.match(html,/href="https:\/\/intdata.pro\//);assert.match(html,/Лицензия шрифта/);assert.match(html,/data-theme="system"/);assert.match(html,/data-theme="light"/);assert.match(html,/data-theme="dark"/);assert.match(res.headers.get("content-security-policy"),/font-src 'self'/);
+ assert.match(html,/href="https:\/\/intdata.pro\//);assert.match(html,/Лицензия шрифта/);assert.match(res.headers.get("content-security-policy"),/font-src 'self'/);
  const css=await (await worker.fetch(new Request(origin+"/assets/aura-theme.css"))).text();assert.match(css,/intData Display/);assert.match(css,/--id-control:44px/);assert.match(css,/prefers-color-scheme:dark/);
 });
 function luminance(hex){const rgb=hex.match(/../g).map(x=>parseInt(x,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;}
@@ -43,4 +43,13 @@ test("inline script and style match the exact policy hashes with no broad inline
    assert.ok(csp.includes("'sha256-"+hash+"'"));
  }
  assert.equal((html.match(/<script>/g)||[]).length,1);
+});
+
+test("the header has one accessible day/night toggle",async()=>{
+ const html=await (await worker.fetch(new Request(origin))).text();
+ const header=html.match(/<header>([\s\S]*?)<\/header>/)[1];
+ assert.equal((header.match(/<button\b/g)||[]).length,1);
+ assert.match(header,/id="theme" aria-label="Ночная тема" aria-pressed="false"/);
+ assert.match(header,/aria-hidden="true"/);
+ assert.doesNotMatch(header,/data-theme=|role="group"/);
 });
