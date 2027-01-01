@@ -50,14 +50,15 @@ export function suggest(energy, firstGoal, actions = []) {
   const minutes = energy === 'low' ? 3 : energy === 'medium' ? 8 : energy === 'high' ? 15 : 5;
   const goalId = firstGoal?.id ?? null;
   const ideas = [
-    firstGoal ? 'Подготовь всё для начала работы.' : 'Запиши одно дело на сегодня.',
-    'Выдели в календаре время для этого дела.',
-    'Убери одно отвлекающее уведомление.',
+    firstGoal ? 'Запиши, как поймёшь, что цель достигнута.' : 'Запиши одно дело на сегодня.',
+    'Найди свободное время в календаре.',
+    'Отключи одно лишнее уведомление.',
     'Запиши, что уже удалось сделать.',
   ];
-  const seen = new Set(actions.filter(a => a.goalId === goalId && a.status !== 'pending').map(a => a.text));
-  // Keep the API shape stable. Once exhausted, the UI offers a custom step.
-  return { goalId, text:ideas.find(text => !seen.has(text)) ?? ideas[0], minutes };
+  const seen = new Set(actions.filter(a => a.status !== 'pending').map(a => a.text));
+  const text = ideas.find(idea => !seen.has(idea));
+  // Keep defaults for the custom editor and the original shape for older clients.
+  return { goalId, text:text ?? ideas[0], minutes, ...(!text && {customOnly:true}) };
 }
 export function normalizeSuggestion(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || typeof input.day !== 'string') return invalid('Expected a proposed action and date.');

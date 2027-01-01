@@ -89,5 +89,10 @@ test('resolved and skipped ideas are not repeated while a new one is available',
   }
   const dayView=await a.today(day);
   assert.deepEqual(dayView.actions.map(x=>x.text),[...seen]);
+  assert.equal(dayView.customOnly,true);
+  await assert.rejects(a.confirmAction({day,...dayView.suggestion},'exhausted'), {code:'SUGGESTION_CHANGED'});
+  const self = await a.confirmAction({day,...dayView.suggestion,custom:true,text:'Read a page'},'custom');
+  assert.equal(self.status,'pending');
+  assert.equal((await a.today('2027-01-03')).customOnly,undefined);
   assert.deepEqual((await a.today('2027-01-03')).actions, []);
 });

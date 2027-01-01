@@ -8,7 +8,7 @@ export type QuickCheckin = { day:string; mood:Mood; quick:true };
 export interface ActionSuggestion { goalId: string | null; text: string; minutes: number; }
 export interface Action extends ActionSuggestion { id: string; day: string; status: ActionStatus; reminderAt?: number; createdAt: string; }
 export interface DaySummary { day: string; mood: Mood | null; energy: Energy | null; checkinCount: number; doneCount: number; skippedCount: number; pendingCount: number; }
-export interface Today { day: string; goals: Goal[]; checkin: Checkin | null; suggestion: ActionSuggestion; actions: Action[]; }
+export interface Today { day: string; goals: Goal[]; checkin: Checkin | null; suggestion: ActionSuggestion; customOnly?:true; actions: Action[]; }
 export interface AuraApi {
  today(day?: string): Promise<Today>;
  week(day?: string): Promise<DaySummary[]>;

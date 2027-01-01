@@ -5,9 +5,9 @@ Open the bot in a private Telegram chat and choose **Открыть Aura**. The 
 ## Daily rhythm
 
 1. **Цели** accepts up to three active goals. Completing a goal frees a slot and keeps past activity.
-2. **Сегодня** lets you answer one or more questions about your mood, energy or an optional note. The latest saved check-in sets the day's suggestion.
+2. Tap a mood on **Сегодня** to save it immediately. Tap a different mood to change it. Energy and notes are optional. Expand **Энергия и заметка** to edit them or to save a check-in without a mood. Changing the mood alone keeps the saved details.
 3. Choose the suggested step or write your own for any active goal. Low, medium and high energy suggest 3, 8 and 15 minutes respectively. With no energy answer the default is 5 minutes. A custom step takes between 1 and 60 minutes.
-4. Only a confirmed step is recorded. You can mark it done or skipped. A one-time reminder is optional and can be cancelled. Completion, skipping and erasure invalidate pending reminders. A reminder can arrive late or fail to arrive if Telegram cannot deliver it.
+4. **Выбрать шаг** adds a pending step. Mark it **Готово** only after completing it, or choose **Пропустить**. The last two results stay visible. Choose **Подробнее** for all results today. When today's ideas are exhausted, you can still write your own step. A one-time reminder is optional and can be cancelled. Completion, skipping and erasure invalidate pending reminders. A reminder can arrive late or fail to arrive if Telegram cannot deliver it.
 5. **Неделя** shows seven local calendar dates, the latest mood and energy for each day, plus counts of completed, skipped and pending steps. Missing days stay empty.
 
 ## Privacy and deletion

@@ -15,7 +15,8 @@ export function createAuraService(db, owner, tasks) {
   const write = async (...args) => (await data.append(...args)).value;
   async function today(day) {
     const view = await data.daily(dayOf(day));
-    return { ...view, suggestion: suggest(view.checkin?.energy, view.goals[0], view.actions) };
+    const { customOnly, ...suggestion } = suggest(view.checkin?.energy, view.goals[0], view.actions);
+    return { ...view, suggestion, ...(customOnly && {customOnly}) };
   }
   return {
     today,
@@ -53,7 +54,7 @@ export function createAuraService(db, owner, tasks) {
       const { custom, ...action } = proposal;
       return write('action', key, proposal, async () => {
         const view = await today(action.day);
-        if (!custom && !matches(action, view.suggestion)) throw conflict('SUGGESTION_CHANGED');
+        if (!custom && (view.customOnly || !matches(action, view.suggestion))) throw conflict('SUGGESTION_CHANGED');
         if (action.goalId && !view.goals.some(goal => goal.id === action.goalId)) throw missing('GOAL_NOT_FOUND');
         const pending = view.actions.find(a => a.status === 'pending' && matches(a, action));
         if (pending) {

@@ -49,7 +49,7 @@ function OpenInTelegram({error}:{error?:string}) {
 }
 
 function StepComposer({today,busy,mutate,goals}:{goals:()=>void} & Shared) {
-  const { day, suggestion } = today;
+  const { day, suggestion, customOnly } = today;
   const [custom, setCustom] = useState(false);
   const [text, setText] = useState('');
   const [goalId, setGoalId] = useState(suggestion.goalId ?? '');
@@ -72,11 +72,10 @@ function StepComposer({today,busy,mutate,goals}:{goals:()=>void} & Shared) {
     <label htmlFor="minutes">Время в минутах</label>
     <input type="number" inputMode="numeric" id="minutes" min="1" max="60" step="1" required value={minutes} onChange={e=>setMinutes(e.target.value)} disabled={busy}/>
     <button className="primary" disabled={busy||!text.trim()}>Выбрать свой шаг <Icon name="check"/></button>
-    <button type="button" className="secondary" disabled={busy} onClick={()=>setCustom(false)}>К предложению Aura</button>
+    <button type="button" className="secondary" disabled={busy} onClick={()=>setCustom(false)}>Отмена</button>
   </form>;
-  const available = !today.actions.some(a=>a.status!=='pending' && a.goalId===suggestion.goalId && a.text===suggestion.text);
   return <article className="action-card step-card">
-    {available && <>
+    {!customOnly && <>
       <div className="action-meta">
         <h2>{today.actions.length?'Ещё идея':'Следующий шаг'}</h2>
         <span className="badge">{suggestion.minutes} мин</span>
@@ -85,7 +84,7 @@ function StepComposer({today,busy,mutate,goals}:{goals:()=>void} & Shared) {
       <h3>{suggestion.text}</h3>
     </>}
     <div className="step-choices">
-      {available && <button type="button" className="primary" disabled={busy} onClick={()=>void select(suggestion)}>
+      {!customOnly && <button type="button" className="primary" disabled={busy} onClick={()=>void select(suggestion)}>
         Выбрать шаг <Icon name="arrow" size={18}/>
       </button>}
       <button type="button" className="secondary" disabled={busy} onClick={()=>{
