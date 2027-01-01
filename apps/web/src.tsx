@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Action, ActionSuggestion, DaySummary, Today } from '../../packages/contracts/index.ts';
 import { ApiError, commands, liveApi as api, requestKey, telegram } from './api.ts';
-import { dayLabel, energyLabel, hasRecord, localDay, moodLabel, untilTomorrow, weekRows } from './model.ts';
+import { dayLabel, energyLabel, hasRecord, localDay, moodLabel, untilTomorrow } from './model.ts';
 import { CheckinCard } from './CheckinCard.tsx';
 import './aura-theme.css';
 import './style.css';
@@ -199,20 +199,19 @@ function GoalsView({today,busy,mutate,back}:Shared & {back:()=>void}) {
 
 function WeekView({today,expired}:{today:Today;expired:()=>void}) {
   const {day} = today;
-  const [results,setResults] = useState<DaySummary[]>();
+  const [rows,setRows] = useState<DaySummary[]>();
   const [error,setError] = useState('');
   const [attempt,setAttempt] = useState(0);
   useEffect(()=>{
     let active = true;
     setError('');
-    void api.week(day).then(rows=>{if(active)setResults(rows);}).catch(e=>{
+    void api.week(day).then(week=>{if(active)setRows(week);}).catch(e=>{
       if(!active)return;
       if(e instanceof ApiError && e.code==='UNAUTHORIZED') expired();
       else setError(failure(e));
     });
     return ()=>{active=false;};
   },[today,attempt]);
-  const rows = results && weekRows(day,results);
   return <>
     <section className="greeting"><p className="eyebrow">ПОСЛЕДНИЕ 7 ДНЕЙ</p><h1>Твоя неделя.</h1>
       <p className="intro">Здесь видно, сколько было сил и что удалось сделать. Пустые дни — нормально.</p></section>

@@ -15,21 +15,16 @@ export function untilTomorrow(now = new Date()): number {
   next.setHours(24,0,0,0);
   return next.getTime() - now.getTime();
 }
-export function daysEnding(day: string): string[] {
-  const d = new Date(day+'T12:00:00Z');
-  return Array.from({length:7},(_,i) => {
-    const n = new Date(d); n.setUTCDate(d.getUTCDate()-6+i);
-    return n.toISOString().slice(0,10);
-  });
-}
+const dayFormats: Partial<Record<'short'|'long',Intl.DateTimeFormat>> = {};
 export function dayLabel(day: string, short = false): string {
-  return new Intl.DateTimeFormat('ru-RU',short ? {weekday:'short',day:'numeric',month:'numeric',timeZone:'UTC'} : {weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
+  const weekday = short ? 'short' : 'long';
+  const formatter = dayFormats[weekday] ??= new Intl.DateTimeFormat('ru-RU',{
+    weekday, day:'numeric', month:short?'numeric':'long', timeZone:'UTC',
+  });
+  return formatter.format(new Date(day+'T12:00:00Z'));
 }
 export function meaningful(input: CheckinInput): boolean {
   return Boolean(input.mood || input.energy || input.note?.trim());
-}
-export function weekRows(day: string, results: DaySummary[]): DaySummary[] {
-  return daysEnding(day).map(d => results.find(r=>r.day===d) ?? {day:d,mood:null,energy:null,checkinCount:0,doneCount:0,skippedCount:0,pendingCount:0});
 }
 export function hasRecord(row: DaySummary): boolean {
   return row.checkinCount > 0 || row.doneCount > 0 || row.skippedCount > 0 || row.pendingCount > 0;

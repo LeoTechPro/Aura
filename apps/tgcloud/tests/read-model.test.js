@@ -117,3 +117,11 @@ test('a simultaneous edit re-reads the latest note before accepting a quick mood
   assert.equal(value.mood,'neutral');
   assert.equal((await a.week(day)).at(-1).checkinCount,3);
 });
+
+test('the API supplies the complete week, gaps included, across year boundaries', async t=>{
+  const { sqlite,a }=setup(); t.after(()=>sqlite.close());
+  await a.checkin({day:'2027-01-01',energy:'low'},'new-year');
+  const rows=await a.week('2027-01-01');
+  assert.deepEqual(rows.map(r=>r.day),['2026-12-26','2026-12-27','2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01']);
+  assert.deepEqual(rows.map(r=>r.checkinCount),[0,0,0,0,0,0,1]);
+});

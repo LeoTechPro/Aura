@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { daysEnding, hasRecord, meaningful, localDay, untilTomorrow, weekRows } from './model.ts';
+import { dayLabel, hasRecord, meaningful, localDay, untilTomorrow } from './model.ts';
 import { liveApi, ApiError, requestKey } from './api.ts';
-test('date groups span exactly seven calendar days across month/year',()=>{
-  assert.deepEqual(daysEnding('2027-01-01'),['2026-12-26','2026-12-27','2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01']);
+test('local date and Russian labels distinguish short and long modes',()=>{
+  assert.match(dayLabel('2027-01-01'),/пятница.+1 января/);
+  assert.match(dayLabel('2027-01-01',true),/пт.+01.01/);
+  assert.match(dayLabel('2026-12-31'),/четверг.+31 декабря/);
   assert.equal(localDay(new Date(2027,0,1,1,0)), '2027-01-01');
 });
 test('day rollover follows the next local midnight, including daylight saving', t=>{
@@ -22,11 +24,12 @@ test('meaningful entry supports any question without treating whitespace as answ
   assert.equal(meaningful({day:'2027-01-01',note:' hello '}),true);
 });
 test('week gap differs from recorded day with no completed actions',()=>{
-  const results=weekRows('2027-01-01',[{day:'2027-01-01',mood:null,energy:'low',checkinCount:1,doneCount:0,skippedCount:0,pendingCount:0}]);
-  assert.equal(results.length,7);assert.equal(hasRecord(results[0]!),false);assert.equal(hasRecord(results[6]!),true);
+  const gap={day:'2027-01-01',mood:null,energy:null,checkinCount:0,doneCount:0,skippedCount:0,pendingCount:0};
+  assert.equal(hasRecord(gap),false);
+  assert.equal(hasRecord({...gap,energy:'low',checkinCount:1}),true);
 });
 test('pending-only day is recorded, not shown as a gap',()=>{
-  const row=weekRows('2027-01-01',[{day:'2027-01-01',mood:null,energy:null,checkinCount:0,doneCount:0,skippedCount:0,pendingCount:1}]).at(-1)!;
+  const row={day:'2027-01-01',mood:null,energy:null,checkinCount:0,doneCount:0,skippedCount:0,pendingCount:1};
   assert.equal(hasRecord(row),true);
 });
 test('the official SDK is the only client transport and no identity accompanies requests',async t=>{
