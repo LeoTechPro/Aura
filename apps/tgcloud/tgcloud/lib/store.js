@@ -78,6 +78,8 @@ export function store(db, owner) {
   async function daily(day) {
     // All reads for the daily view use the same SQLite snapshot. Only the
     // latest check-in, active goals and latest state for each step are returned.
+    // Group the two dates first so SQLite can use aura_daily. Goal and action
+    // arrays still follow insertion order within their separate day buckets.
     const rows = await db.all(`
       SELECT e.operation, e.result_json, e.delivery
       FROM aura_events e
@@ -97,7 +99,7 @@ export function store(db, owner) {
           ))
         ))
       ) AND e.day IN ('', :day)
-      ORDER BY e.seq`, { ...actor, ':day': day });
+      ORDER BY e.day, e.seq`, { ...actor, ':day': day });
     const goals = [], actions = [], reminders = new Map();
     let checkin = null;
     for (const row of rows) {
