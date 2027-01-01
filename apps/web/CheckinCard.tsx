@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { CheckinInput, Mood, QuickCheckin, Today } from '../../packages/contracts/index.ts';
 import { ENERGIES, MOODS, energyLabel, meaningful } from './model.ts';
 
