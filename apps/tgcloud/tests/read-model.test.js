@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { dispatch } from '../tgcloud/lib/dispatch.js';
 import { setup } from './fixtures/sqlite.js';
 
 test('today uses the indexed owner/day ranges and preserves the ordering of each collection', async t => {
@@ -24,4 +25,30 @@ test('today uses the indexed owner/day ranges and preserves the ordering of each
   assert.deepEqual(view.goals.map(g => g.title), ['First', 'Second']);
   assert.deepEqual(view.actions.map(step => step.text), ['Open book', 'Read a page']);
   assert.match(plan[0].detail, /aura_daily .*owner_id=.*day=/);
+});
+
+test('dashboard reply uses one dispatch. Retry after failed projection does not append a second event', async t => {
+  const { sqlite, db, tasks, b } = setup(); t.after(() => sqlite.close());
+  const day = '2027-01-02';
+  const invoke = (name, body) => dispatch(name, body, { initData:{ user:{ id:101 } } }, db, tasks);
+  const input = { day, mood:'good', note:'private', key:'a', returnDay:day };
+  await b.addGoal('Other user', 'a');
+  for (const bad of ['2027-01-01', 'invalid', null, 123]) {
+    await assert.rejects(invoke('checkin', { ...input, returnDay:bad }), { code:'INVALID_INPUT' });
+  }
+  await assert.rejects(invoke('today', { day, returnDay:day }), { code:'INVALID_INPUT' });
+  await assert.rejects(invoke('erase', { returnDay:day }), { code:'INVALID_INPUT' });
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM aura_events WHERE owner_id = 101').get().n, 0);
+  const all = db.all;
+  db.all = async () => { throw Error('synthetic read error'); };
+  await assert.rejects(invoke('checkin', input));
+  db.all = all;
+  const result = await invoke('checkin', input);
+  assert.equal(result.checkin.mood, 'good');
+  assert.equal(result.goals.length, 0);
+  const { returnDay, ...original } = input;
+  assert.deepEqual(await invoke('checkin', original), result.checkin);
+  const ledger = sqlite.prepare('SELECT result_json FROM aura_events WHERE owner_id = 101').all();
+  assert.equal(ledger.length, 1);
+  assert.deepEqual(JSON.parse(ledger[0].result_json), result.checkin);
 });

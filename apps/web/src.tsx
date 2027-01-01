@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Action, ActionSuggestion, CheckinInput, DaySummary, Today } from '../../packages/contracts/index.ts';
-import { ApiError, liveApi as api, requestKey, telegram } from './api.ts';
+import { ApiError, commands, liveApi as api, requestKey, telegram } from './api.ts';
 import { dayLabel, energyLabel, ENERGIES, hasRecord, localDay, meaningful, moodLabel, MOODS, weekRows } from './model.ts';
 import './aura-theme.css';
 import './style.css';
@@ -48,7 +48,7 @@ const botLink = botName && /^[a-z][a-z0-9_]{1,28}bot$/i.test(botName)
   ? 'https://t.me/' + botName + '?start=aura' : undefined;
 const nav = [{id:'today',label:'Сегодня'},{id:'goals',label:'Цели'},{id:'week',label:'Неделя'}] as const;
 type Tab = typeof nav[number]['id'];
-type Mutation = (id: string, fn: (key:string)=>Promise<unknown>, message: string) => Promise<boolean>;
+type Mutation = (id: string, fn: (key:string)=>Promise<Today>, message: string) => Promise<boolean>;
 type Shared = { today: Today; busy: boolean; mutate: Mutation };
 const failure = (e: unknown) => e instanceof ApiError ? e.message : 'Не удалось загрузить данные. Попробуй ещё раз.';
 
@@ -77,7 +77,7 @@ function StepComposer({today,busy,mutate,goals}:{goals:()=>void} & Shared) {
   const [minutes, setMinutes] = useState(String(suggestion.minutes));
   const goal = today.goals.find(g=>g.id === suggestion.goalId);
   const select = (value: ActionSuggestion & {custom?:true}) =>
-    mutate('action:'+JSON.stringify(value),key=>api.confirmAction({day,...value},key),'Шаг выбран.');
+    mutate('action:'+JSON.stringify(value),key=>commands(day).confirmAction({day,...value},key),'Шаг выбран.');
   if (custom) return <form className="action-card form-card" onSubmit={e=>{
     e.preventDefault();
     if (text.trim()) void select({text:text.trim(),goalId:goalId||null,minutes:Number(minutes),custom:true});
@@ -117,11 +117,11 @@ function Pending({action,today,busy,mutate}:Shared & {action:Action}) {
     <h3>{action.text}</h3>
     <div className="goal-line"><Icon name="goals" size={18}/>{today.goals.find(g=>g.id===action.goalId)?.title??'Шаг для себя'}</div>
     <div className="action-buttons">
-      <button className="primary" disabled={busy} onClick={()=>void mutate('done:'+id,k=>api.setActionStatus(id,'done',k),'Шаг выполнен.')}>
+      <button className="primary" disabled={busy} onClick={()=>void mutate('done:'+id,k=>commands(today.day).setActionStatus(id,'done',k),'Шаг выполнен.')}>
         <Icon name="check" size={20}/> Выполнено
       </button>
-      <button className="secondary" disabled={busy} onClick={()=>void mutate('skipped:'+id,k=>api.setActionStatus(id,'skipped',k),'Шаг пропущен.')}>Пропустить шаг</button>
-      <button className="text-button" disabled={busy} onClick={()=>void mutate('reminder:'+id+':'+!due,k=>api.setReminder(id,!due,k),due?'Напоминание отменено.':'Бот напомнит один раз в Telegram.')}>
+      <button className="secondary" disabled={busy} onClick={()=>void mutate('skipped:'+id,k=>commands(today.day).setActionStatus(id,'skipped',k),'Шаг пропущен.')}>Пропустить шаг</button>
+      <button className="text-button" disabled={busy} onClick={()=>void mutate('reminder:'+id+':'+!due,k=>commands(today.day).setReminder(id,!due,k),due?'Напоминание отменено.':'Бот напомнит один раз в Telegram.')}>
         <Icon name="bell" size={19}/>{due?'Отменить напоминание на '+due:'Напомнить через '+action.minutes+' мин'}
       </button>
     </div>
@@ -170,7 +170,7 @@ function GoalsView({today,busy,mutate,back}:Shared & {back:()=>void}) {
         <div className="goal-symbol"><Icon name="goals"/></div>
         <div><span className="eyebrow">ЦЕЛЬ {i+1}</span><h3>{g.title}</h3>
           {closing===g.id ? <div className="finish-options">
-            <button disabled={busy} onClick={()=>void mutate('archive:'+g.id,k=>api.archiveGoal(g.id,k),'Цель завершена. Сделанные шаги останутся в обзоре.')}>Завершить цель</button>
+            <button disabled={busy} onClick={()=>void mutate('archive:'+g.id,k=>commands(today.day).archiveGoal(g.id,k),'Цель завершена. Сделанные шаги останутся в обзоре.')}>Завершить цель</button>
             <button disabled={busy} onClick={()=>setClosing('')}>Отмена</button>
           </div> : <button className="small-link" disabled={busy} onClick={()=>setClosing(g.id)}>Завершить</button>}
         </div>
@@ -178,7 +178,7 @@ function GoalsView({today,busy,mutate,back}:Shared & {back:()=>void}) {
     {today.goals.length<3 && <form className="action-card form-card" onSubmit={async e=>{
       e.preventDefault();
       if (!title.trim()) return;
-      if (await mutate('goal:'+title.trim(),k=>api.addGoal(title.trim(),k),'Цель создана.')) setTitle('');
+      if (await mutate('goal:'+title.trim(),k=>commands(today.day).addGoal(title.trim(),k),'Цель создана.')) setTitle('');
     }}>
       <h2>Новая цель</h2><label htmlFor="title">Что тебе важно?</label>
       <input autoComplete="off" spellCheck={false} id="title" value={title} maxLength={120} required onChange={e=>setTitle(e.target.value)} placeholder="Например, читать чаще" disabled={busy}/>
@@ -350,9 +350,9 @@ function App({reset}:{reset:()=>void}) {
     try {
       let key = keys.current.get(id);
       if (!key) {key=requestKey();keys.current.set(id,key);}
-      await fn(key);
+      const next = await fn(key);
       keys.current.delete(id);setNotice(message);
-      await read();
+      setToday(next);
       return true;
     } catch (e) {
       if (e instanceof ApiError && e.code==='UNAUTHORIZED') expired();
@@ -374,7 +374,7 @@ function App({reset}:{reset:()=>void}) {
     <CheckinView day={day} existing={today.checkin} initial={draft} onDraft={setDraft} busy={busy} error={error} recover={recover}
       onCancel={()=>{setChecking(false);setDraft(undefined);setError('');}}
       save={async value=>{
-        const ok=await mutate('checkin:'+JSON.stringify(value),k=>api.checkin(value,k),'Отметка сохранена.');
+        const ok=await mutate('checkin:'+JSON.stringify(value),k=>commands(day).checkin(value,k),'Отметка сохранена.');
         if(ok){setDraft(undefined);setChecking(false);}
         return ok;
       }}/>

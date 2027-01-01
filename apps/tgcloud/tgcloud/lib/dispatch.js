@@ -1,5 +1,5 @@
 import { createAuraService } from './service.js';
-import { DomainError, invalid } from './logic.js';
+import { DomainError, invalid, dayOf } from './logic.js';
 import { isOwner } from './store.js';
 
 const fields = {
@@ -21,10 +21,25 @@ export async function dispatch(name, input, ctx, db, tasks) {
     throw new DomainError('UNAUTHORIZED', 401, 'Open Aura in Telegram.');
   }
   if (!Object.hasOwn(fields, name) || !input || typeof input !== 'object' ||
-      Array.isArray(input) || Object.keys(input).some(k => !fields[name].includes(k))) {
+      Array.isArray(input) || Object.keys(input).some(k =>
+        !fields[name].includes(k) && !(k === 'returnDay' && fields[name].includes('key')))) {
     invalid('Unexpected input.');
   }
   const service = createAuraService(db, user.id, tasks);
+  // New clients can ask for the refreshed day in the same round trip. Never
+  // put the projection in the event ledger or change the idempotency receipt.
+  if (Object.hasOwn(input, 'returnDay')) {
+    if (typeof input.returnDay !== 'string' || (input.day !== undefined && input.day !== input.returnDay)) {
+      invalid('Invalid response date.');
+    }
+    const target = dayOf(input.returnDay);
+    await execute(service, name, input);
+    return service.today(target);
+  }
+  return execute(service, name, input);
+}
+
+function execute(service, name, input) {
   const { day, key, id } = input;
   switch (name) {
     case 'today': return service.today(day);

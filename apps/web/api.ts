@@ -1,4 +1,4 @@
-import type { AuraApi } from '../../packages/contracts/index.ts';
+import type { AuraApi, Today, CheckinInput, ActionSuggestion } from '../../packages/contracts/index.ts';
 import { localDay } from './model.ts';
 
 type Failure = { status?: number; parameters?: { code?: string } };
@@ -71,15 +71,32 @@ export function requestKey() {
   return Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
 }
 
+type Commands = Omit<AuraApi,'today'|'week'|'deletionPreview'|'erase'>;
+type DashboardCommands = {
+  [K in keyof Commands]: (...args:Parameters<Commands[K]>)=>Promise<Today>;
+};
+
+// Keep the original per-command reply available to other callers.
+export function commands(): Commands;
+export function commands(day: string): DashboardCommands;
+export function commands(day?: string) {
+  const send = (name:keyof Commands, input:object) => call(name, day ? { ...input, returnDay:day } : input);
+  return {
+    addGoal: (title:string, key:string) => send('addGoal', {title,key}),
+    archiveGoal: (id:string, key:string) => send('archiveGoal', {id,key}),
+    checkin: (input:CheckinInput, key:string) => send('checkin', {...input,key}),
+    confirmAction: (input:ActionSuggestion & {day:string;custom?:true}, key:string) =>
+      send('confirmAction', {...input,key}),
+    setActionStatus: (id:string, status:'done'|'skipped', key:string) =>
+      send('setActionStatus', {id,status,key}),
+    setReminder: (id:string, enabled:boolean, key:string) => send('setReminder', {id,enabled,key}),
+  };
+}
+
 export const liveApi: AuraApi = {
+  ...commands(),
   today: (day = localDay()) => call('today', { day }),
   week: (day = localDay()) => call('week', { day }),
-  addGoal: (title, key) => call('addGoal', { title, key }),
-  archiveGoal: (id, key) => call('archiveGoal', { id, key }),
-  checkin: (input, key) => call('checkin', { ...input, key }),
-  confirmAction: (input, key) => call('confirmAction', { ...input, key }),
-  setActionStatus: (id, status, key) => call('setActionStatus', { id, status, key }),
-  setReminder: (id, enabled, key) => call('setReminder', { id, enabled, key }),
   deletionPreview: () => call('deletionPreview', {}),
   erase: confirmation => call('erase', { confirmation }),
 };
