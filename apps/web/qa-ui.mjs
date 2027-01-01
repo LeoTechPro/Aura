@@ -44,5 +44,14 @@ try {
  await page.getByRole('button',{name:'Сегодня',exact:true}).click();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);
+ // A Telegram user switch must verify initData before a pre-existing browser session is read.
+ const calls=[];
+ await page.route('https://telegram.org/**',r=>r.fulfill({contentType:'application/javascript',body:'window.Telegram={WebApp:{initData:"synthetic"}}'}));
+ await page.route('**/auth/telegram',r=>{calls.push('verify');return r.fulfill({status:401,contentType:'application/json',body:'{}'});});
+ await page.route('**/api/**',r=>{calls.push('read');return r.abort();});
+ await page.reload();
+ await page.getByRole('button',{name:'Продолжить в Telegram'}).waitFor();
+ assert.deepEqual(calls,['verify']);
+ assert.deepEqual(errors,[]);
  console.log('PASS: 320px, keyboard, back/draft retention, early completion, explicit demo, action, goals, 7-day gaps, 200% text size, no page errors.');
 }finally{await browser.close();}

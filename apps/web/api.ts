@@ -1,5 +1,6 @@
 import type { Action, ActionSuggestion, AuraApi, Checkin, CheckinInput, DaySummary, Goal, Today } from '../../packages/contracts/index.ts';
 import { daysEnding, localDay, meaningful } from './model.ts';
+import { suggest } from '../api/src/domain/logic.ts';
 export class ApiError extends Error {
   readonly status: number; readonly code: string;
   constructor(status: number, code: string, message: string) { super(message); this.status=status; this.code=code; }
@@ -31,11 +32,19 @@ export const liveApi: AuraApi = {
 export const telegramLogin = (initData: string)=>request<unknown>('/auth/telegram','POST',{initData});
 export const logout = ()=>request<unknown>('/auth/logout','POST');
 
-// Isolated in-memory synthetic sample. Never calls network and is reset on exit/refresh.
+// Both local modes live in one page's memory. Only the explicit demo has sample records.
 export function createDemoApi(): AuraApi {
   const today=localDay(), createdAt = today+'T09:00:00Z';
-  let goals: Goal[] = [{id:'demo-goal',title:'Закончить небольшой личный проект',active:true,createdAt}];
-  let checkins: Checkin[] = [{id:'demo-ci',day:daysEnding(today)[4],mood:'good',energy:'medium',note:null,createdAt}];
+  return sessionApi(
+    [{id:'demo-goal',title:'Закончить небольшой личный проект',active:true,createdAt}],
+    [{id:'demo-ci',day:daysEnding(today)[4],mood:'good',energy:'medium',note:null,createdAt}],
+  );
+}
+export function createGuestApi(): AuraApi {
+  return sessionApi([], []);
+}
+function sessionApi(goals: Goal[], checkins: Checkin[]): AuraApi {
+  const today=localDay();
   let actions: Action[] = [];
   const operations = new Map<string,unknown>();
   const once = <T>(key:string,fn:()=>T):T => {
@@ -46,8 +55,8 @@ export function createDemoApi(): AuraApi {
     async today(day=today): Promise<Today> {
       const checkin=checkins.find(c=>c.day===day)??null;
       const goal=goals.find(g=>g.active);
-      const minutes=checkin?.energy==='low' ? 5 : checkin?.energy==='high' ? 20 : 10;
-      return structuredClone({day,goals,checkin,suggestion:{goalId:goal?.id??null,text:goal?'Сделать один небольшой шаг к цели: записать следующий конкретный шаг.':'Определить одну небольшую цель.',minutes},actions:actions.filter(a=>a.day===day)});
+      const suggestion = suggest(checkin?.energy ?? null, goal);
+      return structuredClone({day,goals,checkin,suggestion,actions:actions.filter(a=>a.day===day)});
     },
     async week(day=today): Promise<DaySummary[]> {
       return daysEnding(day).map(d=>{
@@ -57,15 +66,15 @@ export function createDemoApi(): AuraApi {
     },
     async addGoal(title,key) { return once(key,()=>{
       if(goals.length>=3||!title.trim()) throw new ApiError(400,'INVALID','Можно создать до трёх целей.');
-      const goal={id:crypto.randomUUID(),title:title.trim(),active:true,createdAt}; goals=[...goals,goal]; return goal;
+      const goal={id:crypto.randomUUID(),title:title.trim(),active:true,createdAt:new Date().toISOString()}; goals=[...goals,goal]; return goal;
     }); },
     async checkin(input:CheckinInput,key) { return once(key,()=>{
       if(!meaningful(input)) throw new ApiError(400,'INVALID','Ответьте хотя бы на один вопрос.');
-      const entry={id:crypto.randomUUID(),day:input.day,mood:input.mood??null,energy:input.energy??null,note:input.note?.trim()||null,createdAt};
+      const entry={id:crypto.randomUUID(),day:input.day,mood:input.mood??null,energy:input.energy??null,note:input.note?.trim()||null,createdAt:new Date().toISOString()};
       checkins=[...checkins.filter(c=>c.day!==input.day),entry]; return entry;
     }); },
     async confirmAction(input:ActionSuggestion & {day:string},key) { return once(key,()=>{
-      const action:Action={...input,id:crypto.randomUUID(),status:'pending',createdAt};
+      const action:Action={...input,id:crypto.randomUUID(),status:'pending',createdAt:new Date().toISOString()};
       actions=[...actions,action]; return action;
     }); },
     async setActionStatus(id,status,key) { return once(key,()=>{

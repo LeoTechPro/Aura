@@ -32,7 +32,7 @@ function privateChatId(message) {
   return id;
 }
 
-export function createMessageHandler({ api, appUrl }) {
+export function createMessageHandler({ api, appUrl, guest = false }) {
   const url = validateAppUrl(appUrl);
   return async function handleMessage(message) {
     const chatId = privateChatId(message);
@@ -45,10 +45,10 @@ export function createMessageHandler({ api, appUrl }) {
     }
     const text = command === 'start'
       ? 'Aura поможет выбрать один посильный шаг к вашей цели. Откройте приложение, чтобы начать.'
-      : 'В Aura можно отметить своё состояние, выбрать цель и следующий шаг, затем отметить результат. Ваши записи доступны в приложении.';
+      : 'В Aura можно отметить своё состояние, выбрать цель и следующий шаг, затем отметить результат.';
     await api.sendMessage({
       chat_id: chatId,
-      text,
+      text: guest ? text + '\n\nСейчас доступен гостевой режим без входа. Записи исчезнут при закрытии или обновлении страницы.' : text,
       reply_markup: {
         inline_keyboard: [[{ text: 'Открыть Aura', web_app: { url } }]],
       },

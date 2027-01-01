@@ -25,7 +25,11 @@ npm run test:worker
 
 `npm run dev` serves the UI locally. Use **Попробовать демо** (Try demo) or **Открыть синтетическое демо** (Open synthetic demo): the explicit sample session is in memory only, resets on exit or refresh, and is never a substitute for real authentication. The demo does not make model requests. `npm run test:worker` runs a fully synthetic local Workerd/D1/KV flow including two users, OAuth consent, and MCP calls. For browser QA, install a compatible Playwright Chromium in your development environment and run `node apps/web/qa-ui.mjs` with `AURA_WEB_URL` pointing at the local preview. The fixtures do not access a real Telegram account.
 
-## Deployment gates (not a production deployment)
+## Guest build
+
+`npm run build:guest` builds the same UI into `apps/tgcloud/dist` for static hosting. It starts with no records and applies the same deterministic suggestion rules as the Worker. Closing, refreshing, or clearing the page discards all entries. No login, persistent storage, sync or MCP is available in this mode. The normal build never enters it automatically. See [the adapter guide](apps/tgcloud/README.md) for deployment settings.
+
+## Deployment gates for the account service
 
 - Create your own **Free** Cloudflare Worker, D1 database and OAuth KV namespace; replace the intentionally invalid development placeholders in `wrangler.jsonc`. Free D1 currently permits 500 MB per database and 5 GB across the account. No paid upgrade or paid inference fallback is configured. Check current provider quotas before deploying.
 - Register the HTTPS URL and callback with the Telegram Login Widget in BotFather. Configure `APP_ORIGIN` as that exact HTTPS origin, the verified public `TELEGRAM_BOT_ID` and `TELEGRAM_CLIENT_ID`, and set the separate `TELEGRAM_CLIENT_SECRET` through the platform's secret management. No phone permission is requested. Never write these secrets into source or fixtures. Mini App login uses Telegram's documented public-key validation rather than trusting browser-supplied identity.

@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "vite build --config apps/web/vite.config.ts",
+    "build:guest": "vite build --config apps/web/vite.config.ts --mode guest --outDir ../tgcloud/dist",
     "dev": "vite --config apps/web/vite.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test \"apps/**/*.test.{ts,js,mjs,tsx}\"",

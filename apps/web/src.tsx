@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { AuraApi, CheckinInput, DaySummary, Today } from '../../packages/contracts/index.ts';
-import { ApiError, createDemoApi, liveApi, logout, telegramLogin } from './api.ts';
+import { ApiError, createDemoApi, createGuestApi, liveApi, logout, telegramLogin } from './api.ts';
 import { dayLabel, energyLabel, ENERGIES, hasRecord, localDay, meaningful, moodLabel, MOODS, weekRows } from './model.ts';
 import './style.css';
 
+// Fixed at build time. An authentication or network failure must never enter guest mode.
+const guest = import.meta.env.MODE === 'guest';
 type Telegram = { initData?: string; ready?:()=>void; expand?:()=>void };
 const getTelegram=()=> (window as Window & {Telegram?:{WebApp?:Telegram}}).Telegram?.WebApp;
 const iconPaths: Record<string,React.ReactNode> = {
@@ -45,31 +47,36 @@ function CheckinView({day,existing,initial,onDraft,save,onCancel,busy,error,reco
     <p className="intro">{['Нет правильного ответа. Выбери то, что ближе сейчас.','Это поможет выбрать посильный следующий шаг.','Можешь добавить пару слов или оставить поле пустым.'][step]}</p>
     {step<2?<div className="choices" role="group" aria-label={step===0?'Настроение':'Энергия'}>
       {(step===0?MOODS:ENERGIES).map(option=><button type="button" className={'choice '+((step===0?draft.mood:draft.energy)===option.value?'selected':'')} aria-pressed={(step===0?draft.mood:draft.energy)===option.value} key={option.value} disabled={busy} onClick={()=>update(step===0?{mood:option.value as CheckinInput['mood']}:{energy:option.value as CheckinInput['energy']})}><span className="choice-icon" aria-hidden="true">{option.emoji}</span><span>{option.label}</span><span className="radio-mark">{(step===0?draft.mood:draft.energy)===option.value&&<Icon name="check" size={16}/>}</span></button>)}</div>:
-      <div className="field"><label htmlFor="note">Заметка (необязательно)</label><textarea id="note" maxLength={500} rows={5} value={draft.note??''} onChange={e=>update({note:e.target.value})} placeholder="Сегодня мне важно…" disabled={busy}/><small>{(draft.note??'').length}/500</small></div>}
+      <div className="field"><label htmlFor="note">Заметка (необязательно)</label><textarea autoComplete="off" spellCheck={false} id="note" maxLength={500} rows={5} value={draft.note??''} onChange={e=>update({note:e.target.value})} placeholder="Сегодня мне важно…" disabled={busy}/><small>{(draft.note??'').length}/500</small></div>}
     {error&&<Banner message={error} action={recover}/>}
     <div className="step-actions">{step<2?<><button className="primary" disabled={busy||!(step===0?draft.mood:draft.energy)} onClick={()=>setStep(s=>s+1)}>Дальше <Icon name="arrow"/></button><button className="secondary" disabled={busy} onClick={()=>setStep(s=>s+1)}>Пропустить вопрос</button>{meaningful(draft)&&<button className="text-button" disabled={busy} onClick={submit}>{busy?'Сохраняем…':'Завершить и сохранить'}</button>}</>:<><button className="primary" disabled={busy||!meaningful(draft)} onClick={submit}>{busy?'Сохраняем…':'Сохранить отметку'} <Icon name="check"/></button><button className="secondary" disabled={busy} onClick={onCancel}>Выйти без сохранения</button></>}</div>
   </main>;
 }
-function App(){
+function SessionNotice({demo}:{demo:boolean}) {
+ if (guest) return <p className="guest-notice"><strong>Без входа.</strong> Записи до закрытия или обновления.</p>;
+ return demo ? <div className="demo-banner">ДЕМО · Вымышленные данные</div> : null;
+}
+function App({reset}:{reset:()=>void}){
  const day=useRef(localDay()).current;
- const [api,setApi]=useState<AuraApi>(liveApi), [demo,setDemo]=useState(false);
+ const [api,setApi]=useState<AuraApi>(()=>guest ? createGuestApi() : liveApi), [demo,setDemo]=useState(false);
  const [phase,setPhase]=useState<'load'|'auth'|'ready'|'error'>('load');
  const [today,setToday]=useState<Today|null>(null),[week,setWeek]=useState<DaySummary[]>([]),[weekLoading,setWeekLoading]=useState(true);
  const [tab,setTab]=useState<'today'|'goals'|'week'>('today'), [checking,setChecking]=useState(false),[draft,setDraft]=useState<CheckinInput>();
  const [title,setTitle]=useState(''),[error,setError]=useState(''),[loadError,setLoadError]=useState(''),[weekError,setWeekError]=useState(''),[notice,setNotice]=useState('');
  const [busy,setBusy]=useState(false),[expired,setExpired]=useState(false);
- const inFlight=useRef(false), key=useRef(new Map<string,string>()), generation=useRef(0), tgAttempted=useRef(false);
+ const inFlight=useRef(false), key=useRef(new Map<string,string>()), generation=useRef(0);
  const read=async(active:AuraApi,login=false)=>{
    const gen=++generation.current;setLoadError('');setWeekError('');setWeekLoading(true);
    try {
-     let current:Today;
-     try { current=await active.today(day); }
-     catch(e){ if(login&&e instanceof ApiError&&e.status===401&&getTelegram()?.initData&&!tgAttempted.current){tgAttempted.current=true; await telegramLogin(getTelegram()!.initData!);current=await active.today(day);}else throw e; }
+     // Bind a fresh Telegram launch before reading any existing browser session.
+     const initData = !guest && login ? getTelegram()?.initData : undefined;
+     if (initData) await telegramLogin(initData);
+     const current=await active.today(day);
      if(gen!==generation.current)return;setToday(current);setPhase('ready');setExpired(false);
      try {const w=await active.week(day);if(gen===generation.current)setWeek(w);}catch(e){if(gen===generation.current)setWeekError(e instanceof Error?e.message:'Не удалось загрузить неделю.');}finally{if(gen===generation.current)setWeekLoading(false);}
    }catch(e){if(gen!==generation.current)return;const msg=e instanceof Error?e.message:'Не удалось загрузить данные.';setLoadError(msg);setPhase(e instanceof ApiError&&e.status===401?'auth':'error');}
  };
- useEffect(()=>{getTelegram()?.ready?.();getTelegram()?.expand?.();void read(liveApi,true);},[]);
+ useEffect(()=>{getTelegram()?.ready?.();getTelegram()?.expand?.();void read(api,true);},[]);
  const openDemo=()=>{const synthetic=createDemoApi();setApi(synthetic);setDemo(true);setPhase('load');setToday(null);setWeek([]);setError('');setTitle('');setDraft(undefined);setChecking(false);setTab('today');key.current.clear();void read(synthetic);};
  const retryLogin=async()=>{try{setLoadError('');setPhase('load');const initData=getTelegram()?.initData;if(initData){await telegramLogin(initData);await read(liveApi);}else{window.location.assign('/auth/login');}}catch(e){setPhase('auth');setLoadError(e instanceof Error?e.message:'Не удалось войти.');}};
  const refresh=async()=>{const gen=++generation.current;setWeekLoading(true);try{const updated=await api.today(day);if(gen!==generation.current)return;setToday(updated);try{const rows=await api.week(day);if(gen===generation.current){setWeek(rows);setWeekError('');}}catch(e){if(gen===generation.current)setWeekError(e instanceof Error?e.message:'Не удалось загрузить неделю.');}}finally{if(gen===generation.current)setWeekLoading(false);}};
@@ -80,7 +87,9 @@ function App(){
    catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить.');if(e instanceof ApiError&&e.status===401)setExpired(true);return false;}
    finally{inFlight.current=false;setBusy(false);}
  };
- const signOut=async()=>{if(inFlight.current)return;if(!window.confirm(demo?'Выйти из демо? Вымышленные записи будут удалены.':'Выйти из Aura?'))return;
+ const signOut=async()=>{if(inFlight.current)return;
+   if(guest){if(window.confirm('Очистить все записи этого сеанса?'))reset();return;}
+   if(!window.confirm(demo?'Выйти из демо? Вымышленные записи будут удалены.':'Выйти из Aura?'))return;
    inFlight.current=true;setBusy(true);setError('');
    try{if(!demo)await logout();generation.current++;setDemo(false);setApi(liveApi);setToday(null);setWeek([]);setTitle('');setDraft(undefined);setChecking(false);setPhase('auth');setLoadError('');setTab('today');setNotice('');key.current.clear();}
    catch(e){setError(e instanceof Error?e.message:'Не удалось выйти.');}
@@ -89,14 +98,14 @@ function App(){
  const recover=expired?(getTelegram()?.initData?<button className="secondary" onClick={async()=>{try{await telegramLogin(getTelegram()!.initData!);setExpired(false);setError('');}catch(e){setError(e instanceof Error?e.message:'Не удалось войти.');}}}>Войти снова</button>:<a className="secondary" href="/auth/login" target="_blank" rel="noopener noreferrer">Войти в новой вкладке</a>):null;
  if(phase==='auth')return <Auth demo={openDemo} error={loadError} retry={()=>void retryLogin()}/>;
  if(phase==='load')return <main className="auth-shell"><Logo/><div className="loader" aria-hidden="true"/><p role="status">Загружаем Aura…</p></main>;
- if(phase==='error'||!today)return <main className="auth-shell"><Logo/><h1>Не удалось загрузить Aura</h1><Banner message={loadError}/><button className="primary" onClick={()=>void read(api,true)}>Повторить</button><button className="secondary" onClick={openDemo}>Открыть синтетическое демо</button></main>;
- if(checking)return <div className="app-shell">{demo&&<div className="demo-banner">ДЕМО · Вымышленные данные</div>}<CheckinView day={day} existing={today.checkin} initial={draft} onDraft={setDraft} busy={busy} error={error} recover={recover} onCancel={()=>{setChecking(false);setError('');}} save={async value=>{const ok=await mutate('checkin:'+JSON.stringify(value),k=>api.checkin(value,k),'Отметка сохранена.');if(ok){setDraft(undefined);setChecking(false);}return ok;}}/></div>;
+ if(phase==='error'||!today)return <main className="auth-shell"><Logo/><h1>Не удалось загрузить Aura</h1><Banner message={loadError}/><button className="primary" onClick={()=>void read(api,true)}>Повторить</button>{!guest&&<button className="secondary" onClick={openDemo}>Открыть синтетическое демо</button>}</main>;
+ if(checking)return <div className="app-shell"><SessionNotice demo={demo}/><CheckinView day={day} existing={today.checkin} initial={draft} onDraft={setDraft} busy={busy} error={error} recover={recover} onCancel={()=>{setChecking(false);setError('');}} save={async value=>{const ok=await mutate('checkin:'+JSON.stringify(value),k=>api.checkin(value,k),'Отметка сохранена.');if(ok){setDraft(undefined);setChecking(false);}return ok;}}/></div>;
  const goal=today.goals.find(g=>g.id===today.suggestion.goalId);
  const pending=today.actions.filter(a=>a.status==='pending');
  const navigate=(t:typeof tab)=>{setTab(t);setError('');setNotice('');};
  return <div className="app-shell">
-   {demo&&<div className="demo-banner">ДЕМО · Вымышленные данные</div>}
-   <header className="topbar"><Logo/><button className="round-button" onClick={()=>void signOut()} title="Выйти" aria-label="Выйти" disabled={busy}><Icon name="logout" size={19}/></button></header>
+   <SessionNotice demo={demo}/>
+   <header className="topbar"><Logo/><button className="round-button" onClick={()=>void signOut()} title={guest?'Очистить сеанс':'Выйти'} aria-label={guest?'Очистить сеанс':'Выйти'} disabled={busy}><Icon name="logout" size={19}/></button></header>
    <main className="content" id="main">
      {tab==='today'&&<>
        <section className="greeting"><p className="eyebrow">{dayLabel(day)}</p><h1>Сегодня.</h1><p className="intro">Не всё сразу. Просто один шаг вперёд.</p></section>
@@ -111,7 +120,7 @@ function App(){
      {tab==='goals'&&<><section className="greeting"><p className="eyebrow">ТО, ЧТО ВАЖНО</p><h1>Мои цели.</h1><p className="intro">До трёх целей. Меньше шума, больше внимания к важному.</p></section>
        <div className="section-title"><h2>Активные цели</h2><span>{today.goals.filter(g=>g.active).length}/3</span></div>
        <div className="goal-list">{today.goals.filter(g=>g.active).map((g,i)=><article className="goal-card" key={g.id}><div className="goal-symbol"><Icon name="goals"/></div><div><span className="eyebrow">ЦЕЛЬ {i+1}</span><h3>{g.title}</h3></div></article>)}</div>
-       {today.goals.filter(g=>g.active).length<3&&<form className="action-card form-card" onSubmit={async e=>{e.preventDefault();if(!title.trim())return;const ok=await mutate('goal:'+title.trim(),k=>api.addGoal(title.trim(),k),'Цель создана.');if(ok)setTitle('');}}><h2>Новая цель</h2><label htmlFor="title">Что тебе важно?</label><input id="title" value={title} maxLength={120} required onChange={e=>setTitle(e.target.value)} placeholder="Например, читать чаще" disabled={busy}/><button type="submit" className="primary" disabled={busy||!title.trim()}><Icon name="plus"/> Создать цель</button></form>}
+       {today.goals.filter(g=>g.active).length<3&&<form className="action-card form-card" onSubmit={async e=>{e.preventDefault();if(!title.trim())return;const ok=await mutate('goal:'+title.trim(),k=>api.addGoal(title.trim(),k),'Цель создана.');if(ok)setTitle('');}}><h2>Новая цель</h2><label htmlFor="title">Что тебе важно?</label><input autoComplete="off" spellCheck={false} id="title" value={title} maxLength={120} required onChange={e=>setTitle(e.target.value)} placeholder="Например, читать чаще" disabled={busy}/><button type="submit" className="primary" disabled={busy||!title.trim()}><Icon name="plus"/> Создать цель</button></form>}
      </>}
      {tab==='week'&&<><section className="greeting"><p className="eyebrow">ПОСЛЕДНИЕ 7 ДНЕЙ</p><h1>Твоя неделя.</h1><p className="intro">Это наблюдение, а не соревнование. Пустые дни — нормально.</p></section>
        {weekLoading?<p role="status">Загружаем неделю…</p>:weekError?<Banner message={weekError} action={<button className="secondary" onClick={async()=>{try{setWeek(await api.week(day));setWeekError('');}catch(e){setWeekError(e instanceof Error?e.message:'Не удалось загрузить неделю.');}}}>Повторить</button>}/>:<div className="week-list">{weekRows(day,week).map(d=><article key={d.day} className={'day-row '+(!hasRecord(d)?'gap':'')}><div><strong>{dayLabel(d.day,true)}</strong>{d.day===day&&<small>Сегодня</small>}</div>{hasRecord(d)?<><div className="day-state"><span>{d.checkinCount?moodLabel(d.mood):'Без отметки'}</span><small>{d.checkinCount?`Энергия: ${energyLabel(d.energy).toLowerCase()}`:' '}</small></div><div className="day-count"><span>Готово: {d.doneCount}</span><small>Пропущено: {d.skippedCount}{d.pendingCount>0?` · В планах: ${d.pendingCount}`:""}</small></div></>:<span className="gap-label">Нет записей</span>}</article>)}</div>}
@@ -122,4 +131,8 @@ function App(){
    <nav className="bottom-nav" aria-label="Основная навигация">{([{id:'today',label:'Сегодня'},{id:'goals',label:'Цели'},{id:'week',label:'Неделя'}] as const).map(item=><button key={item.id} aria-current={tab===item.id?'page':undefined} onClick={()=>navigate(item.id)} disabled={busy}><Icon name={item.id}/><span>{item.label}</span></button>)}</nav>
  </div>;
 }
-createRoot(document.getElementById('root')!).render(<App/>);
+function Root(){
+ const [session,setSession]=useState(0);
+ return <App key={session} reset={()=>setSession(n=>n+1)}/>;
+}
+createRoot(document.getElementById('root')!).render(<Root/>);
