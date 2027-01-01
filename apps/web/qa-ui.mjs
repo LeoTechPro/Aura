@@ -122,7 +122,7 @@ try {
   await see(page,'Отметка сохранена.');
   await see(page,'3 мин');
   await shot(page,'suggestion');
-  await click(page,'Выбрать этот шаг');
+  await click(page,'Выбрать шаг');
   await see(page,'Шаг выбран.');
   await shot(page,'pending');
   await click(page,'Напомнить через 3 мин');
@@ -148,7 +148,7 @@ try {
   await click(page,/Энергия · мало/);
   assert.equal(await page.locator('#note').inputValue(),'Пример заметки');
   await click(page,'Отмена');
-  await click(page,'Выполнено');
+  await click(page,'Готово');
   await see(page,'Шаг выполнен.');
   await click(page,'Свой шаг');
   await page.locator('#step').fill('Открыть книгу');

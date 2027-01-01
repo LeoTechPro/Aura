@@ -46,11 +46,18 @@ export function normalizeCheckin(input) {
   if (mood === null && energy === null && note === null) return invalid('Enter at least one check-in answer.');
   return { day, mood, energy, note };
 }
-export function suggest(energy, firstGoal) {
+export function suggest(energy, firstGoal, actions = []) {
   const minutes = energy === 'low' ? 3 : energy === 'medium' ? 8 : energy === 'high' ? 15 : 5;
-  const subject = firstGoal ? `к цели «${firstGoal.title}»` : 'к тому, что важно для тебя';
-  const text = energy === 'low' ? `Сделай один совсем маленький шаг ${subject}.` : energy === 'high' ? `Сосредоточься на одном конкретном шаге ${subject}.` : energy === 'medium' ? `Выбери посильный шаг ${subject}.` : `Начни с одного простого шага ${subject}.`;
-  return { goalId: firstGoal?.id ?? null, text, minutes };
+  const goalId = firstGoal?.id ?? null;
+  const ideas = [
+    firstGoal ? 'Подготовь всё для начала работы.' : 'Запиши одно дело на сегодня.',
+    'Выдели в календаре время для этого дела.',
+    'Убери одно отвлекающее уведомление.',
+    'Запиши, что уже удалось сделать.',
+  ];
+  const seen = new Set(actions.filter(a => a.goalId === goalId && a.status !== 'pending').map(a => a.text));
+  // Keep the API shape stable. Once exhausted, the UI offers a custom step.
+  return { goalId, text:ideas.find(text => !seen.has(text)) ?? ideas[0], minutes };
 }
 export function normalizeSuggestion(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || typeof input.day !== 'string') return invalid('Expected a proposed action and date.');

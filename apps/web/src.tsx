@@ -63,7 +63,7 @@ function StepComposer({today,busy,mutate,goals}:{goals:()=>void} & Shared) {
   }}>
     <h2>Свой шаг</h2>
     <label htmlFor="step">Что ты хочешь сделать?</label>
-    <input id="step" required autoComplete="off" maxLength={240} placeholder="Прочитать две страницы" value={text} onChange={e=>setText(e.target.value)} disabled={busy}/>
+    <input id="step" autoFocus required autoComplete="off" maxLength={240} placeholder="Прочитать две страницы" value={text} onChange={e=>setText(e.target.value)} disabled={busy}/>
     {today.goals.length>0&&<><label htmlFor="goal">Для какой цели?</label>
       <select id="goal" value={goalId} onChange={e=>setGoalId(e.target.value)} disabled={busy}>
         {today.goals.map(g=><option key={g.id} value={g.id}>{g.title}</option>)}
@@ -74,32 +74,43 @@ function StepComposer({today,busy,mutate,goals}:{goals:()=>void} & Shared) {
     <button className="primary" disabled={busy||!text.trim()}>Выбрать свой шаг <Icon name="check"/></button>
     <button type="button" className="secondary" disabled={busy} onClick={()=>setCustom(false)}>К предложению Aura</button>
   </form>;
-  return <article className="action-card">
-    <div className="action-meta"><span className="badge"><span className="sparkle">✧</span> Предложение Aura</span><span>{suggestion.minutes} мин</span></div>
-    <h3>{suggestion.text}</h3>
-    <div className="goal-line suggestion-goal"><Icon name="goals" size={18}/>{goal?.title??'Без выбранной цели'}</div>
-    <button className="primary" disabled={busy} onClick={()=>void select(suggestion)}>Выбрать этот шаг <Icon name="arrow"/></button>
-    <div className="alternatives">
-      <button className="text-button" disabled={busy} onClick={()=>{setCustom(true);setGoalId(suggestion.goalId??'');setMinutes(String(suggestion.minutes));}}>
-        <Icon name="edit" size={17}/> Свой шаг
-      </button>
-      {!goal&&<button className="text-button" disabled={busy} onClick={goals}>Создать цель</button>}
+  const available = !today.actions.some(a=>a.status!=='pending' && a.goalId===suggestion.goalId && a.text===suggestion.text);
+  return <article className="action-card step-card">
+    {available && <>
+      <div className="action-meta">
+        <h2>{today.actions.length?'Ещё идея':'Следующий шаг'}</h2>
+        <span className="badge">{suggestion.minutes} мин</span>
+      </div>
+      {goal && <div className="goal-line"><Icon name="goals" size={18}/>{goal.title}</div>}
+      <h3>{suggestion.text}</h3>
+    </>}
+    <div className="step-choices">
+      {available && <button type="button" className="primary" disabled={busy} onClick={()=>void select(suggestion)}>
+        Выбрать шаг <Icon name="arrow" size={18}/>
+      </button>}
+      <button type="button" className="secondary" disabled={busy} onClick={()=>{
+        setCustom(true);setGoalId(suggestion.goalId??'');setMinutes(String(suggestion.minutes));
+      }}><Icon name="edit" size={16}/> Свой шаг</button>
     </div>
+    {!goal && <button className="text-button add-link" disabled={busy} onClick={goals}>
+      <Icon name="plus" size={18}/> Создать цель
+    </button>}
   </article>;
 }
 
 function Pending({action,today,busy,mutate}:Shared & {action:Action}) {
   const {id,reminderAt} = action;
+  const goal = today.goals.find(g=>g.id===action.goalId);
   const due = reminderAt && new Date(reminderAt*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
   return <article className="action-card">
     <div className="action-meta"><span className="badge">В процессе</span><span>{action.minutes} мин</span></div>
     <h3>{action.text}</h3>
-    <div className="goal-line"><Icon name="goals" size={18}/>{today.goals.find(g=>g.id===action.goalId)?.title??'Шаг для себя'}</div>
+    {goal && !action.text.includes(goal.title) && <div className="goal-line"><Icon name="goals" size={18}/>{goal.title}</div>}
     <div className="action-buttons">
       <button className="primary" disabled={busy} onClick={()=>void mutate('done:'+id,k=>commands(today.day).setActionStatus(id,'done',k),'Шаг выполнен.')}>
-        <Icon name="check" size={20}/> Выполнено
+        <Icon name="check" size={20}/> Готово
       </button>
-      <button className="secondary" disabled={busy} onClick={()=>void mutate('skipped:'+id,k=>commands(today.day).setActionStatus(id,'skipped',k),'Шаг пропущен.')}>Пропустить шаг</button>
+      <button className="secondary" aria-label="Пропустить шаг" disabled={busy} onClick={()=>void mutate('skipped:'+id,k=>commands(today.day).setActionStatus(id,'skipped',k),'Шаг пропущен.')}>Пропустить</button>
       <button className="text-button" disabled={busy} onClick={()=>void mutate('reminder:'+id+':'+!due,k=>commands(today.day).setReminder(id,!due,k),due?'Напоминание отменено.':'Бот напомнит один раз в Telegram.')}>
         <Icon name="bell" size={19}/>{due?'Отменить напоминание на '+due:'Напомнить через '+action.minutes+' мин'}
       </button>
@@ -117,7 +128,7 @@ function TodayView({goals,...shared}:Shared & {goals:()=>void}) {
     <CheckinCard today={today} busy={busy} save={value=>
       shared.mutate('checkin:'+JSON.stringify(value),k=>commands(day).checkin(value,k),'Отметка сохранена.')
     }/>
-    <section className="section-title"><h2>Один следующий шаг</h2><span className="tiny-label">НА СЕГОДНЯ</span></section>
+
     {pending.length ? pending.map(action=><Pending key={action.id} action={action} {...shared}/>) :
       <StepComposer {...shared} goals={goals}/>}
     {resolved.length>0&&<section className="completed"><h2>Итоги дня</h2>

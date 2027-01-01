@@ -74,3 +74,20 @@ test('one-tap mood preserves the latest details from the same day and owner', as
   }
   assert.equal((await b.today(day)).checkin.note, 'other');
 });
+
+test('resolved and skipped ideas are not repeated while a new one is available', async t => {
+  const { sqlite, a } = setup(); t.after(() => sqlite.close());
+  const day = '2027-01-02', seen = new Set();
+  for (let n=0; n<4; n++) {
+    const { suggestion } = await a.today(day);
+    assert.ok(!seen.has(suggestion.text));
+    seen.add(suggestion.text);
+    const chosen = await a.confirmAction({day, ...suggestion}, 'choose'+n);
+    assert.equal(chosen.status, 'pending');
+    await a.setActionStatus(chosen.id,n%2?'skipped':'done','finish'+n);
+    if (n===0) await assert.rejects(a.confirmAction({day, ...suggestion}, 'old'), {code:'SUGGESTION_CHANGED'});
+  }
+  const dayView=await a.today(day);
+  assert.deepEqual(dayView.actions.map(x=>x.text),[...seen]);
+  assert.deepEqual((await a.today('2027-01-03')).actions, []);
+});

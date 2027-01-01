@@ -162,3 +162,19 @@ h3{font-size:1.4375rem;line-height:1.22;letter-spacing:-.018em;font-weight:600;}
  .mood-picker button{flex-direction:row;justify-content:flex-start;text-align:left;padding:5px 6px;font-size:.8rem;}
  .mood-picker button svg{width:23px;flex:none;}
 }
+
+.mood-card{margin-bottom:var(--id-space-4);}
+.step-card .action-meta h2{font-size:1rem;letter-spacing:-.01em;color:var(--id-muted);font-weight:500;}
+.step-card h3{font-size:clamp(1.15rem,5.5vw,1.36rem);}
+.step-choices,.action-buttons{display:grid;grid-template-columns:1.25fr 1fr;gap:var(--id-space-2);}
+.step-choices button,.action-buttons button{padding:10px 5px;gap:5px;font-size:.925rem;}
+.action-buttons .text-button{grid-column:1/-1;font-size:.86rem;}
+.step-card .add-link{margin-bottom:-8px;padding:5px;font-size:.87rem;}
+@media(max-width:350px){
+ .step-card{padding:var(--id-space-3);gap:var(--id-space-2);}
+ .step-choices button,.action-buttons button{font-size:.875rem;}
+}
+@media(max-width:299px){
+ .step-choices,.action-buttons{grid-template-columns:minmax(0,1fr);}
+ .step-choices svg,.action-buttons .primary svg{display:none;}
+}

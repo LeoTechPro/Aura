@@ -15,7 +15,7 @@ export function createAuraService(db, owner, tasks) {
   const write = async (...args) => (await data.append(...args)).value;
   async function today(day) {
     const view = await data.daily(dayOf(day));
-    return { ...view, suggestion: suggest(view.checkin?.energy, view.goals[0]) };
+    return { ...view, suggestion: suggest(view.checkin?.energy, view.goals[0], view.actions) };
   }
   return {
     today,
