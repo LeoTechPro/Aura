@@ -1,57 +1,179 @@
+// An isolated WebView test. Only built static assets and (optionally) the
+// official JS SDK may go over the network. Every endpoint uses local SQLite.
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
-const browser=await chromium.launch({...(process.env.AURA_CHROMIUM ? {executablePath:process.env.AURA_CHROMIUM} : {}),headless:true,chromiumSandbox:true});
+import { join } from 'node:path';
+import { setup } from '../tgcloud/tests/fixtures/sqlite.js';
+import { dispatch } from '../tgcloud/tgcloud/lib/dispatch.js';
+
+const url = new URL(process.env.AURA_WEB_URL || 'http://127.0.0.1:4179/');
+const sdk = 'https://telegram.org/js/telegram-web-app.js';
+const realSDK = process.env.AURA_REAL_SDK === '1';
+const shots = process.env.AURA_SCREENSHOT_DIR;
+const size = Number(process.env.AURA_WIDTH || 320);
+const browser = await chromium.launch({
+  ...(process.env.AURA_CHROMIUM ? {executablePath:process.env.AURA_CHROMIUM} : {}),
+  headless:true, chromiumSandbox:true,
+});
+const { sqlite, db, tasks, queue } = setup();
+const requests = [], errors = [];
+let loseOneReply = true;
+const launch = async (id, reject = false) => {
+  const page = await browser.newPage({ viewport:{ width:size, height:844 }, locale:'ru-RU', hasTouch:true });
+  page.setDefaultTimeout(6000);
+  page.on('pageerror', e => errors.push(e.name));
+  const synthetic = id ? 'query_id=simulated-' + id : '';
+  await page.route('**/*', async route => {
+    const req = route.request(), location = new URL(req.url());
+    if (location.href === sdk) {
+      if (realSDK) return route.continue();
+      return route.fulfill({ contentType:'application/javascript', body:`
+        window.Telegram={WebApp:{ready(){},expand(){},initData:${JSON.stringify(synthetic)},
+          Serverless:{call(name,input,reply){
+            fetch('/api/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})
+              .then(r=>r.json()).then(data=>data.ok?reply(null,data.result):reply({status:data.error_code,parameters:data.parameters},null))
+              .catch(()=>reply({status:0},null));
+          }}}};` });
+    }
+    if (location.origin === url.origin && req.method() === 'GET' &&
+        (location.pathname === '/' || location.pathname.startsWith('/assets/'))) return route.continue();
+    if (location.origin !== url.origin || req.method() !== 'POST' || !location.pathname.startsWith('/api/')) {
+      errors.push('unexpected network request');
+      return route.abort();
+    }
+    if (!id || (realSDK && req.headers().authorization !== 'TMA ' + Buffer.from(synthetic).toString('base64'))) {
+      errors.push('missing SDK context');
+      return route.abort();
+    }
+    const name = location.pathname.slice(5);
+    const input = req.postDataJSON();
+    requests.push({id,name,key:input.key});
+    if (reject) return route.fulfill({ status:401, json:{ok:false,error_code:401} });
+    try {
+      const result = await dispatch(name,input,{initData:{user:{id}}},db,tasks);
+      if (name==='addGoal' && loseOneReply) { loseOneReply=false; return route.abort(); }
+      return route.fulfill({ json:{ok:true,result} });
+    } catch (e) {
+      return route.fulfill({status:400,json:{ok:false,error_code:400,parameters:{code:e.code}}});
+    }
+  });
+  const params = new URLSearchParams({ tgWebAppPlatform:'android', tgWebAppVersion:'10.0', tgWebAppData:synthetic });
+  await page.goto(url.href+(id?'#'+params:''));
+  return page;
+};
+const click = (p,name) => p.getByRole('button',{name,exact:typeof name==='string'}).click();
+const see = (p,text) => p.getByText(text,{exact:true}).first().waitFor();
+const fits = async (p,stage) => assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,stage);
+const shot = async (p,name) => {
+  if (shots) await p.screenshot({path:join(shots,size+'-'+name+'.png')});
+  await fits(p,name);
+};
 try {
- const page=await browser.newPage({viewport:{width:320,height:780}});
- const errors=[];
- page.on('pageerror',error=>errors.push(String(error)));
- await page.route('https://telegram.org/**',r=>r.fulfill({status:200,body:'',contentType:'application/javascript'}));
- await page.route('**/api/**',r=>r.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:{code:'UNAUTHORIZED',message:'Unauthorized'}})}));
- await page.goto(process.env.AURA_WEB_URL || 'http://127.0.0.1:4179/');
- await page.getByRole('button',{name:'Попробовать демо'}).click();
- await page.getByRole('heading',{name:'Сегодня.'}).waitFor();
- assert.equal(await page.getByText('ДЕМО · Вымышленные данные').count(),1);
- assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- await page.getByRole('button',{name:'Отметить состояние'}).click();
- await page.getByRole('heading',{name:'Как ты себя чувствуешь?'}).waitFor();
- await page.keyboard.press('Tab');
- assert.equal(await page.evaluate(()=>document.activeElement?.textContent?.includes('Тяжело')),true);
- await page.getByRole('button',{name:'Ровно'}).click();
- await page.getByRole('button',{name:'Дальше'}).click();
- await page.getByRole('heading',{name:'Сколько у тебя энергии?'}).waitFor();
- await page.getByRole('button',{name:'Мало',exact:false}).click();
- await page.getByRole('button',{name:'Назад',exact:true}).click();
- assert.equal(await page.getByRole('button',{name:'Ровно'}).getAttribute('aria-pressed'),'true');
- await page.getByRole('button',{name:'Дальше'}).click();
- assert.equal(await page.getByRole('button',{name:'Мало'}).getAttribute('aria-pressed'),'true');
- await page.getByRole('button',{name:'Завершить и сохранить'}).click();
- await page.getByRole('heading',{name:'Ты уже отметил день'}).waitFor();
- await page.getByRole('button',{name:'Выбрать этот шаг'}).click();
- await page.getByRole('button',{name:'Выполнено'}).click();
- await page.getByText('Шаг отмечен выполненным.').waitFor();
- await page.getByRole('button',{name:'Цели',exact:true}).click();
- await page.getByLabel('Что тебе важно?').fill('Синтетическая цель');
- await page.getByRole('button',{name:'Создать цель'}).click();
- await page.getByRole('heading',{name:'Синтетическая цель'}).waitFor();
- await page.getByRole('button',{name:'Неделя',exact:true}).click();
- assert.equal(await page.locator('.day-row').count(),7);
- assert.equal(await page.getByText('Нет записей').count(),5);
- assert.equal(await page.getByText('Готово: 1').count(),1);
- assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- // Double root font size approximates 200% text zoom without shrinking the viewport.
- await page.evaluate(()=>document.documentElement.style.fontSize='32px');
- assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- await page.getByRole('button',{name:'Сегодня',exact:true}).click();
- assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- assert.deepEqual(errors,[]);
- // A Telegram user switch must verify initData before a pre-existing browser session is read.
- const calls=[];
- await page.route('https://telegram.org/**',r=>r.fulfill({contentType:'application/javascript',body:'window.Telegram={WebApp:{initData:"synthetic"}}'}));
- await page.route('**/auth/telegram',r=>{calls.push('verify');return r.fulfill({status:401,contentType:'application/json',body:'{}'});});
- await page.route('**/api/**',r=>{calls.push('read');return r.abort();});
- await page.reload();
- await page.getByRole('button',{name:'Продолжить в Telegram'}).waitFor();
- assert.deepEqual(calls,['verify']);
- assert.deepEqual(errors,[]);
- console.log('PASS: 320px, keyboard, back/draft retention, early completion, explicit demo, action, goals, 7-day gaps, 200% text size, no page errors.');
-}finally{await browser.close();}
+  let page=await launch();
+  await see(page,'В СВОЁМ РИТМЕ');
+  assert.equal(requests.length,0);
+  assert.equal(await page.getByRole('button').count(),0);
+  await shot(page,'outside');
+  await page.close();
+  page=await launch(101,true);
+  await see(page,'Открой Aura заново из чата с ботом.');
+  assert.equal(requests.length,1);
+  assert.equal(await page.locator('.bottom-nav').count(),0);
+  await page.close();
+
+  page=await launch(101);
+  await see(page,'Сегодня.');
+  await shot(page,'today');
+  await click(page,'Цели');
+  await page.getByLabel('Что тебе важно?').fill('Прочитать рассказ');
+  await click(page,'Создать цель');
+  await see(page,'Нет ответа от Telegram. Проверь связь и повтори запрос.');
+  await click(page,'Создать цель');
+  await see(page,'Цель создана.');
+  const twice=requests.filter(r=>r.name==='addGoal');
+  assert.equal(twice.length,2);
+  assert.ok(twice[0].key && twice[0].key===twice[1].key);
+  assert.equal(await page.locator('.goal-card').count(),1);
+  await shot(page,'goals');
+  await click(page,'К шагу на сегодня');
+  await click(page,'Отметить состояние');
+  await see(page,'Как ты себя чувствуешь?');
+  await page.keyboard.press('Tab');
+  assert.ok(await page.evaluate(()=>document.activeElement?.textContent?.includes('Тяжело')));
+  await click(page,/Ровно/);
+  await shot(page,'checkin');
+  await click(page,'Дальше');
+  await click(page,/Мало/);
+  await click(page,'Назад');
+  assert.equal(await page.getByRole('button',{name:/Ровно/}).getAttribute('aria-pressed'),'true');
+  await click(page,'Дальше');
+  assert.equal(await page.getByRole('button',{name:/Мало/}).getAttribute('aria-pressed'),'true');
+  await click(page,'Дальше');
+  await page.locator('#note').fill('Пример заметки');
+  await click(page,'Сохранить отметку');
+  await see(page,'Отметка сохранена.');
+  await see(page,'3 мин');
+  await shot(page,'suggestion');
+  await click(page,'Выбрать этот шаг');
+  await see(page,'Шаг выбран.');
+  await shot(page,'pending');
+  await click(page,'Напомнить через 3 мин');
+  await see(page,'Бот напомнит один раз в Telegram.');
+  assert.equal(queue.length,1);
+  await click(page,/Отменить напоминание/);
+  await see(page,'Напоминание отменено.');
+  await page.close();
+
+  const other=await launch(102);
+  await see(other,'Сегодня.');
+  await see(other,'Как ты сегодня?');
+  await see(other,'5 мин');
+  assert.ok(!(await other.locator('body').innerText()).includes('Прочитать рассказ'));
+  await click(other,'Неделя');
+  await see(other,'0 / 7');
+  assert.equal(await other.getByText('Нет записей').count(),7);
+  await other.close();
+
+  page=await launch(101);
+  await see(page,'Отметка на сегодня');
+  await see(page,'В процессе');
+  await click(page,'Изменить отметку');
+  await click(page,'Дальше');
+  await click(page,'Дальше');
+  assert.equal(await page.locator('#note').inputValue(),'Пример заметки');
+  await click(page,'Выйти без сохранения');
+  await click(page,'Выполнено');
+  await see(page,'Шаг выполнен.');
+  await click(page,'Свой шаг');
+  await page.locator('#step').fill('Открыть книгу');
+  await page.locator('#minutes').fill('7');
+  await click(page,'Выбрать свой шаг');
+  await see(page,'7 мин');
+  await click(page,'Пропустить шаг');
+  await see(page,'Шаг пропущен.');
+  await click(page,'Неделя');
+  await see(page,'Готово: 1');
+  await see(page,'Пропущено: 1');
+  assert.equal(await page.locator('.day-row').count(),7);
+  assert.equal(await page.getByText('Нет записей').count(),6);
+  await shot(page,'week');
+  await page.evaluate(()=>document.documentElement.style.fontSize='32px');
+  await fits(page,'week 200% zoom');
+  await click(page,'Сегодня');
+  await fits(page,'today 200% zoom');
+  await page.evaluate(()=>document.documentElement.style.fontSize='');
+  await click(page,'Об Aura и моих записях');
+  await shot(page,'privacy');
+  await click(page,'Удалить мои записи');
+  await click(page,'Отмена');
+  assert.ok(sqlite.prepare('SELECT COUNT(*) AS n FROM aura_events').get().n>0);
+  await click(page,'Удалить мои записи');
+  await click(page,'Да, удалить навсегда');
+  await see(page,'Как ты сегодня?');
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM aura_events').get().n,0);
+  assert.deepEqual(errors,[]);
+  console.log('PASS',size,'px',realSDK?'official SDK':'SDK fixture','isolated SQLite, 401, lost response + retry, goals, check-in, steps, reminders, relaunch, owner switch, week, 200% text, erasure.');
+} finally {
+  await browser.close();
+  sqlite.close();
+}

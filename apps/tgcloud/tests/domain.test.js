@@ -1,43 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { createAuraService, DomainError } from './index.ts';
-import { dayOf, suggest, weekDays } from './logic.ts';
+import { DomainError, dayOf, suggest, weekDays } from '../tgcloud/lib/logic.js';
+import { setup } from './fixtures/sqlite.js';
 
-// Real SQLite executes the same migration and parameterized SQL as D1. The
-// minimal adapter implements the D1 batch transaction semantics for local tests.
-function setup() {
-  const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec('PRAGMA foreign_keys=ON;');
-  sqlite.exec(readFileSync(new URL('../../migrations/0001_aura.sql', import.meta.url), 'utf8'));
-  class Bound {
-    constructor(readonly sql: string, readonly params: SQLInputValue[] = []) {}
-    bind(...params: SQLInputValue[]) { return new Bound(this.sql, params); }
-    execute() {
-      const stmt = sqlite.prepare(this.sql);
-      if (/^\s*(SELECT|WITH)\b/i.test(this.sql)) return { success: true, results: stmt.all(...this.params) };
-      stmt.run(...this.params);
-      return { success: true, results: [] };
-    }
-  }
-  const db = {
-    prepare(sql: string) { return new Bound(sql); },
-    async batch(statements: Bound[]) {
-      sqlite.exec('BEGIN IMMEDIATE');
-      try {
-        const results = statements.map(stmt => stmt.execute());
-        sqlite.exec('COMMIT');
-        return results;
-      } catch (error) {
-        sqlite.exec('ROLLBACK');
-        throw error;
-      }
-    },
-  } as unknown as D1Database;
-  return { sqlite, a: createAuraService(db, 'synthetic:A'), b: createAuraService(db, 'synthetic:B') };
-}
-const code = (expected: string) => (error: unknown) => error instanceof DomainError && error.code === expected;
+const code = (expected) => (error) => error instanceof DomainError && error.code === expected;
 
 test('validates calendar dates and returns seven inclusive chronological UTC dates', () => {
   assert.equal(dayOf('2028-02-29'), '2028-02-29');
@@ -66,7 +32,7 @@ test('goal/missing check-in/deterministic suggestion, real SQLite owner isolatio
   assert.equal((await b.today(day)).goals.length, 1);
   await assert.rejects(a.checkin({ day }, 'empty'), code('INVALID_INPUT'));
   await assert.rejects(a.checkin({ day: '2027-02-29', mood: 'neutral' }, 'bad'), code('INVALID_INPUT'));
-  const input = { day, mood: 'good', energy: 'low' } as const;
+  const input = { day, mood: 'good', energy: 'low' };
   const check = await a.checkin(input, 'check-1');
   assert.equal(check.note, null);
   assert.deepEqual(await a.checkin(input, 'check-1'), check);
@@ -125,33 +91,33 @@ test('no-goal proposal works without inventing personal observations; bound inpu
   await assert.rejects(a.addGoal('x'.repeat(121), 'long'), code('INVALID_INPUT'));
   await assert.rejects(a.checkin({ day, note: 'x'.repeat(501) }, 'long'), code('INVALID_INPUT'));
   await assert.rejects(a.addGoal('good', '\n'), code('INVALID_INPUT'));
-  await assert.rejects(a.checkin({ day, mood: 'bogus' } as never, 'bad'), code('INVALID_INPUT'));
+  await assert.rejects(a.checkin({ day, mood: 'bogus' }, 'bad'), code('INVALID_INPUT'));
   await assert.rejects(a.confirmAction({ ...suggestion, day, minutes: -1 }, 'bad'), code('INVALID_INPUT'));
 });
 
-test('transaction failures do not leave partial records or unusable idempotency keys', async t => {
+test('statement failures do not leave partial records or unusable idempotency keys', async t => {
   const { sqlite, a } = setup(); t.after(() => sqlite.close());
   const input = { day: '2027-01-01', note: 'Synthetic note' };
-  sqlite.exec(`CREATE TRIGGER fail_receipt BEFORE UPDATE ON aura_mutation_receipts BEGIN SELECT RAISE(ABORT, 'synthetic rollback'); END;`);
+  sqlite.exec(`CREATE TRIGGER fail_receipt BEFORE INSERT ON aura_events BEGIN SELECT RAISE(ABORT, 'synthetic rollback'); END;`);
   await assert.rejects(a.checkin(input, 'retry-after-failure'), /synthetic rollback/);
   assert.equal((await a.today(input.day)).checkin, null);
-  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM aura_mutation_receipts').get()?.n, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM aura_events').get()?.n, 0);
   sqlite.exec('DROP TRIGGER fail_receipt');
   const [first, retried] = await Promise.all([a.checkin(input, 'retry-after-failure'), a.checkin(input, 'retry-after-failure')]);
   assert.deepEqual(first, retried);
   assert.equal((await a.week(input.day)).at(-1)?.checkinCount, 1);
 });
 
-test('AI/user-defined custom action requires explicit flag and an active owned goal or null', async t => {
+test('User-defined custom action requires explicit flag and an active owned goal or null', async t => {
   const { sqlite, a, b } = setup(); t.after(() => sqlite.close());
   const day = '2027-01-01';
   await a.addGoal('Первый', 'g1');
   const goal = await a.addGoal('Второй', 'g2');
   const foreign = await b.addGoal('Чужая цель', 'g');
-  const custom = { day, goalId: goal.id, text: 'Прочитать одну страницу.', minutes: 7, custom: true } as const;
+  const custom = { day, goalId: goal.id, text: 'Прочитать одну страницу.', minutes: 7, custom: true };
   const defaultInput = { day, goalId: goal.id, text: custom.text, minutes: 7 };
   await assert.rejects(a.confirmAction(defaultInput, 'no-explicit-custom'), code('SUGGESTION_CHANGED'));
-  await assert.rejects(a.confirmAction({ ...custom, custom: false } as never, 'false-custom'), code('INVALID_INPUT'));
+  await assert.rejects(a.confirmAction({ ...custom, custom: false }, 'false-custom'), code('INVALID_INPUT'));
   await assert.rejects(a.confirmAction({ ...custom, goalId: foreign.id }, 'cross-owner'), code('GOAL_NOT_FOUND'));
   const accepted = await a.confirmAction(custom, 'custom-yes');
   assert.equal(accepted.text, custom.text);
@@ -162,7 +128,7 @@ test('AI/user-defined custom action requires explicit flag and an active owned g
   await assert.rejects(a.confirmAction(defaultInput, 'custom-yes'), code('IDEMPOTENCY_CONFLICT'));
   const noGoal = await a.confirmAction({ ...custom, goalId: null }, 'custom-null');
   assert.equal(noGoal.goalId, null);
-  sqlite.prepare('UPDATE aura_goals SET active=0 WHERE owner_id=? AND id=?').run('synthetic:A', goal.id);
+  await a.archiveGoal(goal.id, 'archive-2');
   await assert.rejects(a.confirmAction({ ...custom, text: 'Новый шаг' }, 'custom-inactive-new'), code('GOAL_NOT_FOUND'));
   assert.deepEqual(await a.confirmAction(custom, 'custom-yes'), accepted); // past receipt stays stable
   assert.equal((await b.today(day)).actions.length, 0);

@@ -1,5 +1,19 @@
 {
-  // The common SPA is hosted separately on Cloudflare. Do not manage static
-  // assets, create cron schedules or delete existing deployment state here.
-  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json"
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json",
+  "static": {
+    "source": "dist",
+    "spa": false,
+    "immutable": [
+      "/assets/*"
+    ],
+    "headers": [
+      {
+        "path": "/*",
+        "set": {
+          "Content-Security-Policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'none'; form-action 'none'",
+          "Referrer-Policy": "no-referrer"
+        }
+      }
+    ]
+  }
 }

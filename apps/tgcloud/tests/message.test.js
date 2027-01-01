@@ -29,19 +29,8 @@ test('both supported commands open the same configured Mini App in a private cha
     assert.equal(call.parse_mode, undefined);
   }
   assert.notEqual(calls[0].text, calls[1].text);
-});
-
-test('guest launch explains the lifetime of entries before opening the Mini App', async () => {
-  const calls = [];
-  const handler = createMessageHandler({ appUrl, guest: true, api: { async sendMessage(payload) { calls.push(payload); } } });
-  for (const command of ['/start', '/help']) {
-    await handler(privateMessage(command));
-    const reply = calls.at(-1);
-    assert.match(reply.text, /гостевой режим/);
-    assert.match(reply.text, /исчезнут/);
-    assert.equal(reply.reply_markup.inline_keyboard[0][0].web_app.url, appUrl);
-  }
-  assert.equal(calls.length, 2);
+  assert.match(calls[0].text, /записи сохранятся/);
+  assert.match(calls[1].text, /Напоминание/);
 });
 
 test('only recognised commands are processed; start payload never affects URL or text', async () => {

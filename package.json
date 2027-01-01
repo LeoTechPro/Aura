@@ -1,41 +1,29 @@
 {
   "name": "intdata-aura",
-  "version": "0.1.0-alpha.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A mobile-first, AI-ready companion for focus and meaningful progress.",
+  "description": "A mobile-first Telegram Mini App for daily goals, check-ins and small steps.",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "build": "vite build --config apps/web/vite.config.ts",
-    "build:guest": "vite build --config apps/web/vite.config.ts --mode guest --outDir ../tgcloud/dist",
-    "dev": "vite --config apps/web/vite.config.ts",
+    "build": "vite build --config apps/web/vite.config.ts --outDir ../tgcloud/dist",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test \"apps/**/*.test.{ts,js,mjs,tsx}\"",
-    "worker:dev": "wrangler dev --local",
-    "worker:dry-run": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
-    "test:worker": "node apps/api/src/worker.integration.mjs"
+    "test:ui": "node apps/web/qa-ui.mjs"
   },
   "dependencies": {
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "@cloudflare/workers-oauth-provider": "1.5.0",
-    "@modelcontextprotocol/sdk": "1.32.3",
-    "zod": "4.6.7",
-    "jose": "6.3.1"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "vite": "8.4.6",
-    "@vitejs/plugin-react": "6.4.0",
     "typescript": "7.1.2",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@types/node": "^24.0.0",
-    "@cloudflare/workers-types": "5.20261229.1",
-    "wrangler": "4.177.0",
     "tsx": "4.23.18",
-    "@playwright/test": "1.66.1",
-    "miniflare": "5.20261217.1"
+    "@playwright/test": "1.66.1"
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@aura/tgcloud",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,5 +10,5 @@
   "devDependencies": {
     "@tgcloud/cli": "0.3.0"
   },
-  "engines": { "node": ">=18" }
+  "engines": { "node": ">=24" }
 }

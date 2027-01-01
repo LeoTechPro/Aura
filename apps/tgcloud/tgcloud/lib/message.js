@@ -10,7 +10,7 @@ export function parseCommand(text) {
 }
 
 export function validateAppUrl(value) {
-  // This deployment uses the root of one shared SPA. Restrict its public URL to
+  // This deployment uses the root of one Mini App. Restrict its public URL to
   // an HTTPS DNS origin, with no userinfo, explicit port, path, query or fragment.
   // Validate using ordinary JS only (the runtime need not expose the Web URL API).
   if (typeof value !== 'string' || value.length > 263 || value !== value.trim()) return null;
@@ -32,7 +32,7 @@ function privateChatId(message) {
   return id;
 }
 
-export function createMessageHandler({ api, appUrl, guest = false }) {
+export function createMessageHandler({ api, appUrl }) {
   const url = validateAppUrl(appUrl);
   return async function handleMessage(message) {
     const chatId = privateChatId(message);
@@ -44,11 +44,11 @@ export function createMessageHandler({ api, appUrl, guest = false }) {
       return;
     }
     const text = command === 'start'
-      ? 'Aura поможет выбрать один посильный шаг к вашей цели. Откройте приложение, чтобы начать.'
-      : 'В Aura можно отметить своё состояние, выбрать цель и следующий шаг, затем отметить результат.';
+      ? 'Открой Aura, отметь своё состояние и выбери один шаг на сегодня. Твои записи сохранятся и будут доступны при следующем запуске.'
+      : 'Добавь цель, отметь состояние и выбери шаг. Напоминание можно включить под шагом. В разделе «Неделя» собраны результаты за семь дней. Управление записями доступно в меню приложения.';
     await api.sendMessage({
       chat_id: chatId,
-      text: guest ? text + '\n\nСейчас доступен гостевой режим без входа. Записи исчезнут при закрытии или обновлении страницы.' : text,
+      text,
       reply_markup: {
         inline_keyboard: [[{ text: 'Открыть Aura', web_app: { url } }]],
       },

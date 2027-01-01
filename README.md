@@ -1,44 +1,28 @@
 # Aura
 
-A calm, open-source, mobile-first companion for focus and meaningful progress. One question at a time; one actionable next step; a week of observations without penalties for missing days.
+Aura is a mobile-first Telegram Mini App for choosing one achievable step. Add up to three active goals, save a short check-in, choose a suggested or custom step, then mark the outcome. The weekly view shows the last seven calendar days.
 
-## First vertical slice
+Telegram Serverless hosts the bot, Mini App, endpoints, SQLite database and opt-in reminder task. The only client API is `Telegram.WebApp.Serverless.call`. A regular browser shows a link back to Telegram. Suggestions follow simple energy-based rules and require no model or external service.
 
-- Browser and Telegram Mini App share a single responsive React UI.
-- Short check-in (mood, energy, optional note) with skip/back/early save.
-- Up to three active goals, a deterministic next-step suggestion, optional personalized action after explicit confirmation, completion or skip, and seven-day rhythm.
-- A single owner-scoped Cloudflare Worker + D1 data store. Telegram Serverless handles the bot entry point; no second data store.
-- Six OAuth-authorized MCP tools. The user can connect from their own ChatGPT account; Aura never calls a paid AI endpoint. The app works without a model.
+## Development
 
-## Local development
-
-Node 24+, npm. All repository files are product-only; no other checkout is required.
+Use Node.js 24+ and npm. From the repository root, run
 
 ```sh
 npm ci --ignore-scripts
 npm run typecheck
 npm test
-npm run build
-npm run worker:dry-run
-npm run test:worker
+VITE_BOT_USERNAME=ExampleBot npm run build
 ```
 
-`npm run dev` serves the UI locally. Use **Попробовать демо** (Try demo) or **Открыть синтетическое демо** (Open synthetic demo): the explicit sample session is in memory only, resets on exit or refresh, and is never a substitute for real authentication. The demo does not make model requests. `npm run test:worker` runs a fully synthetic local Workerd/D1/KV flow including two users, OAuth consent, and MCP calls. For browser QA, install a compatible Playwright Chromium in your development environment and run `node apps/web/qa-ui.mjs` with `AURA_WEB_URL` pointing at the local preview. The fixtures do not access a real Telegram account.
+The build produces `apps/tgcloud/dist`. The public bot username, without `@`, enables the Telegram launch link. Never put secrets in Vite environment variables.
 
-## Guest build
+### Mobile UI tests
 
-`npm run build:guest` builds the same UI into `apps/tgcloud/dist` for static hosting. It starts with no records and applies the same deterministic suggestion rules as the Worker. Closing, refreshing, or clearing the page discards all entries. No login, persistent storage, sync or MCP is available in this mode. The normal build never enters it automatically. See [the adapter guide](apps/tgcloud/README.md) for deployment settings.
+Serve the build on a loopback address, for example with `python3 -m http.server 4179 --bind 127.0.0.1 --directory apps/tgcloud/dist`. In another terminal run `npm run test:ui` with a Playwright Chromium installation or set `AURA_CHROMIUM` to an installed Chromium executable. Optional variables include `AURA_WIDTH=390` and `AURA_REAL_SDK=1`. The latter loads the official Telegram script. All endpoint traffic is intercepted for a local SQLite fixture with two synthetic identities. No test creates an account or sends a Telegram message.
 
-## Deployment gates for the account service
+See [Telegram deployment](apps/tgcloud/README.md) and [product and data handling](docs/product.md).
 
-- Create your own **Free** Cloudflare Worker, D1 database and OAuth KV namespace; replace the intentionally invalid development placeholders in `wrangler.jsonc`. Free D1 currently permits 500 MB per database and 5 GB across the account. No paid upgrade or paid inference fallback is configured. Check current provider quotas before deploying.
-- Register the HTTPS URL and callback with the Telegram Login Widget in BotFather. Configure `APP_ORIGIN` as that exact HTTPS origin, the verified public `TELEGRAM_BOT_ID` and `TELEGRAM_CLIENT_ID`, and set the separate `TELEGRAM_CLIENT_SECRET` through the platform's secret management. No phone permission is requested. Never write these secrets into source or fixtures. Mini App login uses Telegram's documented public-key validation rather than trusting browser-supplied identity.
-- Apply migrations to a fresh local/staging database first. Check real owner access, Telegram WebView/session behavior, OAuth revoke/consent and independent accounts. Verify privacy policy, data export/deletion and quota handling before accepting real people. Logs must not contain requests or private records.
-- For Telegram Serverless, use `apps/tgcloud/README.md`. Configure only the common verified HTTPS app URL. Deployment access token belongs in a private environment, separate from the bot token and from OIDC credentials. Do not copy credentials into bot modules. CLI `webhook` (without `sync`) inspects live status.
-- For the ChatGPT plugin, see `plugins/aura/README.md`; the manifest has deliberately invalid example URLs until a real OAuth HTTPS endpoint is ready. Register/validate the deployment and publish separately. Use the user's ChatGPT model session via MCP; the product does not pay for inference. No provider API key is required.
+## License
 
-## Data and scope
-
-The service uses verified Telegram user identifiers to scope data; the model cannot pass account IDs in tool arguments. Read and write MCP scopes are independent. Mutations use idempotency keys and user confirmation. Missing check-ins are not zero scores. The current slice is not medical advice, a food tracker, or a full task manager; production account/data lifecycle and actual integration acceptance remain separate gates.
-
-License: Apache-2.0.
+See [LICENSE](LICENSE).
