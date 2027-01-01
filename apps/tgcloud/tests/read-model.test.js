@@ -96,3 +96,24 @@ test('resolved and skipped ideas are not repeated while a new one is available',
   assert.equal((await a.today('2027-01-03')).customOnly,undefined);
   assert.deepEqual((await a.today('2027-01-03')).actions, []);
 });
+
+test('a simultaneous edit re-reads the latest note before accepting a quick mood', async t=>{
+  const { sqlite, a, db } = setup(); t.after(()=>sqlite.close());
+  const day='2027-01-02';
+  await a.checkin({day,energy:'low',note:'First'},'initial');
+  const get=db.get;
+  let reads=0;
+  db.get=async(sql,args)=>{
+    const row=await get(sql,args);
+    if(sql.includes("operation = 'checkin'") && ++reads===1) {
+      await a.checkin({day,energy:'high',note:'Second'},'other-view');
+    }
+    return row;
+  };
+  const value=await a.checkin({day,quick:true,mood:'neutral'},'quick');
+  assert.equal(reads,2);
+  assert.equal(value.energy,'high');
+  assert.equal(value.note,'Second');
+  assert.equal(value.mood,'neutral');
+  assert.equal((await a.week(day)).at(-1).checkinCount,3);
+});

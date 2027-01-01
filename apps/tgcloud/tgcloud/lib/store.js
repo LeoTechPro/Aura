@@ -75,6 +75,13 @@ export function store(db, owner) {
     return rows.map(row => JSON.parse(row.result_json));
   }
 
+  async function checkinDetails(day) {
+    return db.get(`
+      SELECT json_extract(result_json, '$.energy') AS energy, json_extract(result_json, '$.note') AS note
+      FROM aura_events WHERE owner_id = :owner AND day = :day AND operation = 'checkin'
+      ORDER BY seq DESC LIMIT 1`, { ...actor, ':day':day });
+  }
+
   async function daily(day) {
     // All reads for the daily view use the same SQLite snapshot. Only the
     // latest check-in, active goals and latest state for each step are returned.
@@ -157,5 +164,5 @@ export function store(db, owner) {
     return { erased: true };
   }
 
-  return { append, currentAction, goals, daily, week, deletionPreview, erase };
+  return { append, currentAction, goals, checkinDetails, daily, week, deletionPreview, erase };
 }

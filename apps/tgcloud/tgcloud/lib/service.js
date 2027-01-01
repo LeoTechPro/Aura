@@ -45,7 +45,7 @@ export function createAuraService(db, owner, tasks) {
       const { day, mood } = entry;
       // Preserve the latest details inside the same optimistic update as the new mood.
       return write('checkin', key, { day, mood, quick:true }, async () => {
-        const { checkin } = await data.daily(day);
+        const checkin = await data.checkinDetails(day);
         return { value:fresh({ day, mood, energy:checkin?.energy ?? null, note:checkin?.note ?? null }) };
       });
     },
