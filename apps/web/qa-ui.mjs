@@ -7,10 +7,12 @@ import { setup } from '../tgcloud/tests/fixtures/sqlite.js';
 import { dispatch } from '../tgcloud/tgcloud/lib/dispatch.js';
 
 const url = new URL(process.env.AURA_WEB_URL || 'http://127.0.0.1:4179/');
-const sdk = 'https://telegram.org/js/telegram-web-app.js';
+const sdk = 'https://telegram.org/js/telegram-web-app.js?65';
 const realSDK = process.env.AURA_REAL_SDK === '1';
 const shots = process.env.AURA_SCREENSHOT_DIR;
 const size = Number(process.env.AURA_WIDTH || 320);
+const height = Number(process.env.AURA_HEIGHT || 844);
+const colorScheme = process.env.AURA_DARK === '1' ? 'dark' : 'light';
 const browser = await chromium.launch({
   ...(process.env.AURA_CHROMIUM ? {executablePath:process.env.AURA_CHROMIUM} : {}),
   headless:true, chromiumSandbox:true,
@@ -19,7 +21,7 @@ const { sqlite, db, tasks, queue } = setup();
 const requests = [], errors = [];
 let loseOneReply = true;
 const launch = async (id, reject = false) => {
-  const page = await browser.newPage({ viewport:{ width:size, height:844 }, locale:'ru-RU', hasTouch:true });
+  const page = await browser.newPage({ viewport:{ width:size, height }, colorScheme, locale:'ru-RU', hasTouch:true });
   page.setDefaultTimeout(6000);
   page.on('pageerror', e => errors.push(e.name));
   const synthetic = id ? 'query_id=simulated-' + id : '';
@@ -36,7 +38,7 @@ const launch = async (id, reject = false) => {
           }}}};` });
     }
     if (location.origin === url.origin && req.method() === 'GET' &&
-        (location.pathname === '/' || location.pathname.startsWith('/assets/'))) return route.continue();
+        (location.pathname === '/' || location.pathname.startsWith('/assets/') || location.pathname.startsWith('/fonts/'))) return route.continue();
     if (location.origin !== url.origin || req.method() !== 'POST' || !location.pathname.startsWith('/api/')) {
       errors.push('unexpected network request');
       return route.abort();
@@ -57,7 +59,8 @@ const launch = async (id, reject = false) => {
       return route.fulfill({status:400,json:{ok:false,error_code:400,parameters:{code:e.code}}});
     }
   });
-  const params = new URLSearchParams({ tgWebAppPlatform:'android', tgWebAppVersion:'10.0', tgWebAppData:synthetic });
+  const params = new URLSearchParams({ tgWebAppPlatform:'android', tgWebAppVersion:'10.0', tgWebAppData:synthetic,
+    tgWebAppThemeParams: JSON.stringify({bg_color:colorScheme==='dark'?'#100a19':'#ffffff'}) });
   await page.goto(url.href+(id?'#'+params:''));
   return page;
 };
@@ -65,7 +68,13 @@ const click = (p,name) => p.getByRole('button',{name,exact:typeof name==='string
 const see = (p,text) => p.getByText(text,{exact:true}).first().waitFor();
 const fits = async (p,stage) => assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,stage);
 const shot = async (p,name) => {
-  if (shots) await p.screenshot({path:join(shots,size+'-'+name+'.png')});
+  await p.evaluate(()=>document.fonts.ready);
+  const fonts=await p.evaluate(()=>Array.from(document.fonts).filter(f=>f.status==='loaded'&&f.family.includes('intData Display')).length);
+  assert.ok(fonts>=2,'intData fonts applied');
+  if (await p.locator('.bottom-nav').count()) {
+    assert.ok(await p.evaluate(()=>document.querySelector('.pane').getBoundingClientRect().bottom<=document.querySelector('.bottom-nav').getBoundingClientRect().top),'separate navigation');
+  }
+  if (shots) await p.screenshot({animations:'disabled',path:join(shots,size+'-'+height+'-'+colorScheme+'-'+name+'.png')});
   await fits(p,name);
 };
 try {
@@ -73,6 +82,7 @@ try {
   await see(page,'В СВОЁМ РИТМЕ');
   assert.equal(requests.length,0);
   assert.equal(await page.getByRole('button').count(),0);
+  assert.equal(await page.getByRole('link',{name:'intdata.pro'}).getAttribute('href'),'https://intdata.pro/');
   await shot(page,'outside');
   await page.close();
   page=await launch(101,true);
@@ -83,6 +93,8 @@ try {
 
   page=await launch(101);
   await see(page,'Сегодня.');
+  await see(page,'Вход через Telegram');
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).colorScheme),colorScheme);
   await shot(page,'today');
   await click(page,'Цели');
   await page.getByLabel('Что тебе важно?').fill('Прочитать рассказ');
@@ -163,6 +175,7 @@ try {
   await fits(page,'today 200% zoom');
   await page.evaluate(()=>document.documentElement.style.fontSize='');
   await click(page,'Об Aura и моих записях');
+  assert.equal(await page.getByRole('link',{name:'intdata.pro'}).getAttribute('href'),'https://intdata.pro/');
   await shot(page,'privacy');
   await click(page,'Удалить мои записи');
   await click(page,'Отмена');

@@ -25,4 +25,4 @@ See [Telegram deployment](apps/tgcloud/README.md) and [product and data handling
 
 ## License
 
-See [LICENSE](LICENSE).
+The source code is covered by [LICENSE](LICENSE). The four original intData Display web fonts by Leonid Kokorev have a separate [intData Font License 1.0](apps/web/public/fonts/intData-Font-License-1.0-0.1.4.txt). Keep this license, the original attribution and the visible [intdata.pro](https://intdata.pro/) credit when serving the fonts. The Aura theme uses the intData Design 1.3.0 semantic tokens with a custom light and dark palette.

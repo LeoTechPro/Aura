@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import type { Action, ActionSuggestion, CheckinInput, DaySummary, Today } from '../../packages/contracts/index.ts';
 import { ApiError, liveApi as api, requestKey, telegram } from './api.ts';
 import { dayLabel, energyLabel, ENERGIES, hasRecord, localDay, meaningful, moodLabel, MOODS, weekRows } from './model.ts';
+import './aura-theme.css';
 import './style.css';
 
 const iconPaths: Record<string,React.ReactNode> = {
@@ -19,7 +20,7 @@ const iconPaths: Record<string,React.ReactNode> = {
   close:<path d="m6 6 12 12M18 6 6 18"/>,
 };
 function Icon({name,size=22}:{name:string;size?:number}) { return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{iconPaths[name]}</svg>; }
-function Logo(){ return <div className="brand"><svg aria-hidden="true" width="35" height="35" viewBox="0 0 40 40"><defs><linearGradient id="logo" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#b6dfba"/><stop offset="1" stopColor="#265c4c"/></linearGradient></defs><path fill="url(#logo)" d="M20 2C6 2 2 13 3 21c1 10 10 17 20 16 11-2 15-12 14-20-2-9-9-15-17-15ZM20 11c5 0 9 4 9 9s-4 9-9 9-9-4-9-9 4-9 9-9Z"/><circle cx="31" cy="8" r="3" fill="#ecf8d3"/></svg><span>Aura<span className="brand-dot">.</span></span></div>; }
+function Logo(){ return <div className="brand"><svg aria-hidden="true" width="35" height="35" viewBox="0 0 40 40"><defs><linearGradient id="logo" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#d3acff"/><stop offset="1" stopColor="#70469e"/></linearGradient></defs><path fill="url(#logo)" d="M20 2C6 2 2 13 3 21c1 10 10 17 20 16 11-2 15-12 14-20-2-9-9-15-17-15ZM20 11c5 0 9 4 9 9s-4 9-9 9-9-4-9-9 4-9 9-9Z"/><circle cx="31" cy="8" r="3" fill="#ffe8b7"/></svg><span>Aura<span className="brand-dot">.</span></span></div>; }
 function Banner({message,action}:{message:string;action?:React.ReactNode}) { return <div className="error-message" role="alert"><p>{message}</p>{action}</div>; }
 function CheckinView({day,existing,initial,onDraft,save,onCancel,busy,error,recover}:{day:string;existing:Today['checkin'];initial?:CheckinInput;onDraft:(value:CheckinInput)=>void;save:(value:CheckinInput)=>Promise<boolean>;onCancel:()=>void;busy:boolean;error?:string;recover?:React.ReactNode}) {
   const [step,setStep]=useState(0);
@@ -51,6 +52,10 @@ type Mutation = (id: string, fn: (key:string)=>Promise<unknown>, message: string
 type Shared = { today: Today; busy: boolean; mutate: Mutation };
 const failure = (e: unknown) => e instanceof ApiError ? e.message : 'Не удалось загрузить данные. Попробуй ещё раз.';
 
+function FontCredit() {
+  return <p className="font-credit">Шрифт intData Display · <a href="https://intdata.pro/" target="_blank" rel="noopener noreferrer">intdata.pro</a></p>;
+}
+
 function OpenInTelegram({error}:{error?:string}) {
   return <main className="auth-shell">
     <Logo/><div className="welcome-orb" aria-hidden="true"><div/></div>
@@ -60,6 +65,7 @@ function OpenInTelegram({error}:{error?:string}) {
     {error && <Banner message={error}/>}
     {botLink && <a className="primary" href={botLink}>Открыть в Telegram <Icon name="arrow"/></a>}
     <p className="fineprint">В чате нажми «Старт», затем «Открыть Aura».</p>
+    <FontCredit/>
   </main>;
 }
 
@@ -92,7 +98,7 @@ function StepComposer({today,busy,mutate,goals}:{goals:()=>void} & Shared) {
   return <article className="action-card">
     <div className="action-meta"><span className="badge"><span className="sparkle">✧</span> Предложение Aura</span><span>{suggestion.minutes} мин</span></div>
     <h3>{suggestion.text}</h3>
-    <div className="goal-line"><Icon name="goals" size={18}/>{goal?.title??'Без выбранной цели'}</div>
+    <div className="goal-line suggestion-goal"><Icon name="goals" size={18}/>{goal?.title??'Без выбранной цели'}</div>
     <button className="primary" disabled={busy} onClick={()=>void select(suggestion)}>Выбрать этот шаг <Icon name="arrow"/></button>
     <div className="alternatives">
       <button className="text-button" disabled={busy} onClick={()=>{setCustom(true);setGoalId(suggestion.goalId??'');setMinutes(String(suggestion.minutes));}}>
@@ -128,14 +134,14 @@ function TodayView({start,goals,...shared}:Shared & {start:()=>void;goals:()=>vo
   const pending = actions.filter(a=>a.status==='pending');
   const resolved = actions.filter(a=>a.status!=='pending');
   return <>
-    <section className="greeting"><p className="eyebrow">{dayLabel(day)}</p><h1>Сегодня.</h1>
+    <section className="greeting greeting-today"><p className="eyebrow">{dayLabel(day)}</p><h1>Сегодня.</h1>
       <p className="intro">Не всё сразу. Просто один шаг вперёд.</p>
     </section>
     <section className="checkin-card">
       <div className="orb" aria-hidden="true"><div/></div>
       <div className="checkin-copy"><span className="eyebrow">ВНУТРЕННИЙ РИТМ</span>
         <h2>{checkin?'Отметка на сегодня':'Как ты сегодня?'}</h2>
-        <p>{checkin?[checkin.mood&&moodLabel(checkin.mood),checkin.energy&&'Энергия — '+energyLabel(checkin.energy).toLowerCase()].filter(Boolean).join(' · ')||'Заметка сохранена':'Остановись на минуту. Прислушайся к себе.'}</p>
+        <p>{checkin?[checkin.mood&&moodLabel(checkin.mood),checkin.energy&&'Энергия — '+energyLabel(checkin.energy).toLowerCase()].filter(Boolean).join(' · ')||'Заметка сохранена':<><span className="short-hide">Остановись на минуту. </span>Прислушайся к себе.</>}</p>
         <button className="pill" onClick={start} disabled={busy}>{checkin?'Изменить отметку':'Отметить состояние'} <Icon name="arrow" size={17}/></button>
       </div>
     </section>
@@ -259,6 +265,7 @@ function Records({back,reset,expired}:{back:()=>void;reset:()=>void;expired:()=>
       <h2>Уведомления</h2>
       <p>Бот напишет один раз, только если ты попросишь напомнить о шаге. Текст цели и заметок в сообщение не попадёт. Напоминание можно отменить под шагом.</p>
     </article>
+    <FontCredit/>
     {error&&<Banner message={error}/>}
     {empty ? <p className="notice" role="status">Сохранённых записей нет.</p> :
       confirmation ? <article className="action-card">
@@ -284,6 +291,7 @@ function App({reset}:{reset:()=>void}) {
   const inFlight = useRef(false);
   const keys = useRef(new Map<string,string>());
   const generation = useRef(0);
+  const pane = useRef<HTMLDivElement>(null);
 
   function expired() {
     generation.current++;
@@ -295,7 +303,10 @@ function App({reset}:{reset:()=>void}) {
     setError('');
     if (!telegram()?.initData) { setPhase('outside');return; }
     try {
-      const current = await api.today(day);
+      const current = await api.today(day).catch(error=>{
+        if (error instanceof ApiError && error.code==='NETWORK' && gen===generation.current) return api.today(day);
+        throw error;
+      });
       if (gen!==generation.current)return;
       setToday(current);setPhase('ready');
     } catch (e) {
@@ -305,7 +316,17 @@ function App({reset}:{reset:()=>void}) {
     }
   }
   useEffect(()=>{
-    telegram()?.ready?.();telegram()?.expand?.();
+    const client = telegram();
+    const updateTheme = () => {
+      const mode = client?.colorScheme;
+      if (client?.initData && (mode==='dark' || mode==='light')) {
+        document.documentElement.dataset.idTheme=mode;
+      }
+    };
+    updateTheme();
+    client?.onEvent?.('themeChanged',updateTheme);
+    client?.ready?.();
+    client?.expand?.();
     void read();
     const resume=()=>{
       if (document.visibilityState==='visible' && !inFlight.current) {
@@ -314,9 +335,13 @@ function App({reset}:{reset:()=>void}) {
       }
     };
     document.addEventListener('visibilitychange',resume);
-    return ()=>{generation.current++;document.removeEventListener('visibilitychange',resume);};
+    window.addEventListener('online',resume);
+    return ()=>{generation.current++;client?.offEvent?.('themeChanged', updateTheme);document.removeEventListener('visibilitychange',resume);window.removeEventListener('online',resume);};
   },[]);
-  useEffect(()=>{window.scrollTo(0,0);},[tab,records,checking,phase]);
+  useEffect(()=>{window.scrollTo(0,0);pane.current?.scrollTo(0,0);},[tab,records,checking,phase]);
+  useEffect(()=>{
+    if (error) pane.current?.querySelector('[role=alert]')?.scrollIntoView({block:'nearest'});
+  },[error]);
 
   const mutate:Mutation = async (id,fn,message) => {
     if(inFlight.current)return false;
@@ -342,7 +367,7 @@ function App({reset}:{reset:()=>void}) {
   if (phase==='load') return <main className="auth-shell"><Logo/><div className="loader" aria-hidden="true"/><p role="status">Загружаем Aura…</p></main>;
   if (phase==='error'||!today) return <main className="auth-shell"><Logo/><h1>Нет связи с Aura</h1>
     {notice&&<p role="status">{notice}</p>}<Banner message={error}/>
-    <button className="primary" onClick={()=>{setPhase('load');void read();}}>Повторить</button></main>;
+    <button className="primary" onClick={()=>{setPhase('load');void read();}}>Повторить</button><FontCredit/></main>;
   if (records) return <Records back={()=>setRecords(false)} reset={reset} expired={expired}/>;
   const recover = <button className="secondary" onClick={()=>void read()} disabled={busy}>Обновить данные</button>;
   if (checking) return <div className="app-shell">
@@ -356,8 +381,10 @@ function App({reset}:{reset:()=>void}) {
   </div>;
   const navigate = (next: Tab) => {setTab(next);setError('');setNotice('');};
   const shared = {today,busy,mutate};
-  return <div className="app-shell">
+  return <div className="app-shell dashboard">
+    <div className="pane" ref={pane}>
     <header className="topbar"><Logo/>
+      <span className="identity"><Icon name="check" size={15}/>Вход через Telegram</span>
       <button className="round-button" onClick={()=>setRecords(true)} aria-label="Об Aura и моих записях" disabled={busy}><Icon name="info"/></button>
     </header>
     <main className="content" id="main">
@@ -367,6 +394,7 @@ function App({reset}:{reset:()=>void}) {
       {error&&<Banner message={error} action={recover}/>}
       <p className="notice" role="status">{busy?'Сохраняем…':notice}</p>
     </main>
+    </div>
     <nav className="bottom-nav" aria-label="Основная навигация">{nav.map(item=>
       <button key={item.id} aria-current={tab===item.id?'page':undefined} onClick={()=>navigate(item.id)} disabled={busy}>
         <Icon name={item.id}/><span>{item.label}</span>

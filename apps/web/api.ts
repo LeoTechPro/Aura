@@ -4,6 +4,9 @@ import { localDay } from './model.ts';
 type Failure = { status?: number; parameters?: { code?: string } };
 type Telegram = {
   initData?: string;
+  colorScheme?: 'dark' | 'light';
+  onEvent?: (event: 'themeChanged', fn: () => void) => void;
+  offEvent?: (event: 'themeChanged', fn: () => void) => void;
   ready?: () => void;
   expand?: () => void;
   Serverless?: {
