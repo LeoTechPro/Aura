@@ -1,18 +1,18 @@
 const BOT = "https://t.me/intAuraBot";
 const REPO = "https://github.com/LeoTechPro/Aura";
+const STEPS = {
+  low: "За 2 минуты запишите один результат, который приблизит вас к цели.",
+  medium: "Выберите самое маленькое действие и уделите ему 10 минут.",
+  high: "Выделите 25 минут без отвлечений и завершите одну часть задачи."
+};
 export function planStep(goal, energy) {
   if(typeof goal !== "string" || !goal.trim() || goal.length > 200 ||
-      !["low","medium","high"].includes(energy)) throw new Error("Укажите цель до 200 символов и уровень энергии.");
-  const steps = {
-    low: "2 минуты: запишите один конкретный результат, который приблизит к цели.",
-    medium: "10 минут: выберите самое маленькое действие и выполните его без отвлечений.",
-    high: "25 минут: выделите один измеримый результат и завершите первый рабочий блок."
-  };
-  return {goal:goal.trim(), energy, step:steps[energy], stored:false};
+      (typeof energy!=="string" || !Object.hasOwn(STEPS,energy))) throw new Error("Укажите цель до 200 символов и уровень энергии.");
+  return {goal:goal.trim(), energy, step:STEPS[energy], stored:false};
 }
 const tools = [
   {name:"aura_status",description:"Узнать возможности Aura, текущий статус Telegram и синхронизации. Не читает личные записи.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
-  {name:"aura_plan_step",description:"Предложить один посильный шаг по указанной цели и уровню энергии. Действие не записывается и не отправляется в Telegram.",inputSchema:{type:"object",properties:{goal:{type:"string",maxLength:200},energy:{type:"string",enum:["low","medium","high"]}},required:["goal","energy"],additionalProperties:false}}
+  {name:"aura_plan_step",description:"Предложить один посильный шаг по указанной цели и уровню энергии. Действие не записывается и не отправляется в Telegram.",inputSchema:{type:"object",properties:{goal:{type:"string",maxLength:200},energy:{type:"string",enum:Object.keys(STEPS)}},required:["goal","energy"],additionalProperties:false}}
 ];
 const rpc = (id,result) => Response.json({jsonrpc:"2.0",id,result},{headers:{"cache-control":"no-store"}});
 const err = (id,code,message) => Response.json({jsonrpc:"2.0",id,error:{code,message}},{headers:{"cache-control":"no-store"}});
@@ -37,8 +37,42 @@ async function mcp(request) {
     return rpc(id,content("Неизвестный инструмент",true));
   } catch(e) {return rpc(id,content(e.message,true));}
 }
-const page = `<!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="/assets/aura-theme.css"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#19192b"><title>Aura — один шаг к цели</title><meta name="description" content="Спокойный способ выбрать один маленький шаг."><style>
+export const clientScript = `
+const themes = document.querySelectorAll("[data-theme]");
+function setTheme(value) {
+  if (value === "system") delete document.documentElement.dataset.idTheme;
+  else document.documentElement.dataset.idTheme = value;
+  themes.forEach(b => b.setAttribute("aria-pressed",String(b.dataset.theme === value)));
+}
+let saved;
+try { saved=localStorage.getItem("aura.theme"); } catch {}
+setTheme(["light","dark"].includes(saved) ? saved : "system");
+themes.forEach(b => b.addEventListener("click", () => {
+  setTheme(b.dataset.theme);
+  try { localStorage.setItem("aura.theme",b.dataset.theme); } catch {}
+}));
+const form = document.querySelector("#step-form");
+const goal = document.querySelector("#goal");
+const result = document.querySelector("#step-result");
+const steps = ${JSON.stringify(STEPS)};
+form.addEventListener("input", () => {
+  result.hidden = true;
+  result.textContent = "";
+  goal.setCustomValidity("");
+});
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!goal.value.trim()) {
+    goal.setCustomValidity("Укажите цель.");
+    goal.reportValidity();
+    return;
+  }
+  result.textContent = steps[new FormData(form).get("energy")];
+  result.hidden = false;
+  result.scrollIntoView({block:"nearest"});
+});`;
+
+export const pageStyles = `
 *{box-sizing:border-box}html{font-family:var(--id-font);font-size:var(--id-type-2);line-height:1.45}body{margin:0;color:var(--id-text);background:radial-gradient(ellipse at 82% 9%,color-mix(in srgb,var(--id-accent) 15%,transparent),transparent 58%),var(--id-bg);min-height:100vh;font-weight:400;font-synthesis:none}
 a{color:inherit}main{max-width:780px;padding:var(--id-space-6) var(--id-space-5) var(--id-space-10);margin:auto}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--id-space-8);gap:var(--id-space-3);flex-wrap:wrap}
 .brand{font-weight:700;font-size:var(--id-type-5);letter-spacing:-.03em;display:flex;gap:var(--id-space-2);align-items:center}.mark{width:26px;height:26px;border-radius:50%;border:5px solid var(--id-accent);box-shadow:0 0 24px color-mix(in srgb,var(--id-accent) 35%,transparent)}
@@ -75,16 +109,16 @@ button,.button{line-height:1.25;text-align:center}
  .theme button:first-child{grid-column:1/-1}
  input{padding:4px}
 }
-</style></head><body><main>
+`;
+const page = `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="/assets/aura-theme.css"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#19192b"><title>Aura — один шаг к цели</title><meta name="description" content="Спокойный способ выбрать один маленький шаг."><style>${pageStyles}</style></head><body><main>
 <header><div class="brand"><span class="mark" aria-hidden="true"></span>Aura</div><div class="theme" role="group" aria-label="Режим оформления"><button type="button" data-theme="system" aria-pressed="true">Система</button><button type="button" data-theme="light" aria-pressed="false">День</button><button type="button" data-theme="dark" aria-pressed="false">Ночь</button></div></header>
 <section class="intro"><h1>Не всё сразу.<br>Один шаг.</h1><p>Отмечайте настроение и сохраняйте цели в Telegram.</p><div class="links"><a class="button" href="${BOT}?startapp" target="_blank" rel="noopener">Открыть в Telegram</a><a class="textlink" href="${REPO}" target="_blank" rel="noopener">Исходный код</a></div></section>
 <section class="card" aria-labelledby="try"><h2 id="try">Какой шаг сделать?</h2>
 <form id="step-form"><label for="goal">Что для вас важно?</label><input id="goal" name="goal" maxlength="200" required placeholder="Например, читать чаще" autocomplete="off"><fieldset><legend>Сколько сил сейчас?</legend><div class="energy"><label><input type="radio" name="energy" value="low"><span>Мало</span></label><label><input type="radio" name="energy" value="medium" checked><span>Достаточно</span></label><label><input type="radio" name="energy" value="high"><span>Много</span></label></div></fieldset><button type="submit">Выбрать шаг</button><div class="result" id="step-result" hidden role="status"></div><p class="tiny">Данные этой формы не передаются и не сохраняются.</p></form></section>
 <section class="card"><h2>Aura в ChatGPT</h2><p>С вашей подпиской ChatGPT можно подобрать шаг и проверить статус Aura. Связь с личными данными Telegram ещё не подключена.</p></section>
 <footer>© Aura · Apache-2.0 · Не медицинский сервис.<br>Шрифт intData Display · <a href="https://intdata.pro/" class="textlink" target="_blank" rel="noopener">intData.pro</a> · <a href="/fonts/intData-Font-License-1.0-0.1.4.txt" class="textlink">Лицензия шрифта</a></footer>
-</main><script>
-const themeButtons=document.querySelectorAll("[data-theme]"); function setTheme(theme){if(theme==="system")delete document.documentElement.dataset.idTheme;else document.documentElement.dataset.idTheme=theme;themeButtons.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.theme===theme)));try{localStorage.setItem("aura.theme",theme)}catch{}}let saved="system";try{saved=localStorage.getItem("aura.theme")||"system"}catch{}setTheme(["system","light","dark"].includes(saved)?saved:"system");themeButtons.forEach(b=>b.addEventListener("click",()=>setTheme(b.dataset.theme)));
-document.querySelector("#step-form").addEventListener("submit",function(e){e.preventDefault();const goal=document.querySelector("#goal").value.trim();const energy=new FormData(e.target).get("energy");if(!goal)return;const steps={low:"2 минуты: запишите один конкретный результат, который приблизит к цели.",medium:"10 минут: выберите самое маленькое действие и выполните его без отвлечений.",high:"25 минут: выделите один измеримый результат и завершите первый рабочий блок."};const result=document.querySelector("#step-result");result.textContent=steps[energy];result.hidden=false;});</script></body></html>`;
+</main><script>${clientScript}</script></body></html>`;
 // Only the fixed, licensed files in FONT_DATA may enter this cache.
 const fontFiles = new Map();
 function fontBytes(name) {
@@ -104,5 +138,5 @@ export default {async fetch(request) {
   if(path==="/healthz")return Response.json({ok:true,telegram_data_connected:false},{headers:{"cache-control":"no-store"}});
   if(path!=="/")return new Response("Not found",{status:404});
   if(request.method!=="GET"&&request.method!=="HEAD")return new Response("Method not allowed",{status:405});
-  return new Response(request.method==="HEAD"?null:page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"}});
+  return new Response(request.method==="HEAD"?null:page,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","content-security-policy":typeof SITE_CSP==='string'?SITE_CSP:"default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"}});
 }};

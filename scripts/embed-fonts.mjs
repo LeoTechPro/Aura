@@ -1,3 +1,4 @@
+import {clientScript,pageStyles} from "../worker/index.js";
 import {readFile,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 const expected={
@@ -15,4 +16,6 @@ for(const [name,sha] of Object.entries(expected)){
 }
 const theme=await readFile(new URL("../assets/aura-theme.css",import.meta.url),"utf8");
 const source=await readFile(new URL("../worker/index.js",import.meta.url),"utf8");
-await writeFile(new URL("../dist/server/index.js",import.meta.url),"const FONT_DATA="+JSON.stringify(data)+";\nconst AURA_THEME_CSS="+JSON.stringify(theme)+";\n"+source);
+const allow = text => "'sha256-"+createHash("sha256").update(text).digest("base64")+"'";
+const csp = `default-src 'none'; script-src ${allow(clientScript)}; style-src 'self' ${allow(pageStyles)}; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
+await writeFile(new URL("../dist/server/index.js",import.meta.url),"const SITE_CSP="+JSON.stringify(csp)+";\nconst FONT_DATA="+JSON.stringify(data)+";\nconst AURA_THEME_CSS="+JSON.stringify(theme)+";\n"+source);

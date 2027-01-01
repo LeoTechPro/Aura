@@ -33,3 +33,14 @@ test("font cache is bounded to bundled names and response bytes are independent"
  assert.equal(Buffer.from(next.slice(0,4)).toString(),'wOF2');
  for (const name of ['toString','__proto__','unknown.woff2']) assert.equal((await req(name)).status,404);
 });
+test("inline script and style match the exact policy hashes with no broad inline permission", async()=>{
+ const response=await worker.fetch(new Request(origin));
+ const csp=response.headers.get("content-security-policy");
+ assert.ok(csp && !csp.includes("unsafe-inline"));
+ const html=await response.text();
+ for (const m of html.matchAll(/<(script|style)>([\s\S]+?)<\/\1>/g)){
+   const hash=createHash("sha256").update(m[2]).digest("base64");
+   assert.ok(csp.includes("'sha256-"+hash+"'"));
+ }
+ assert.equal((html.match(/<script>/g)||[]).length,1);
+});
