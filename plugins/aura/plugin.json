@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "aura",
+  "version": "0.1.0",
+  "description": "Read your Aura check-ins, goals and next actions, or save an explicitly confirmed update in your connected account.",
+  "license": "Apache-2.0",
+  "keywords": ["goals", "check-in", "productivity"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Aura",
+        "shortDescription": "One achievable next step",
+        "longDescription": "Aura helps you choose one meaningful, achievable next action based on your energy and your goals. Read your saved check-ins and seven-day overview, or explicitly confirm updates to your connected Aura account. Aura is not a medical service and does not infer or diagnose health conditions.",
+        "category": "Productivity",
+        "capabilities": ["Read the connected account's daily and weekly summaries", "Save explicitly confirmed check-ins, goals and actions"]
+      }
+    }
+  }
+}

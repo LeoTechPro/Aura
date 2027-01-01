@@ -1,0 +1,5 @@
+{
+  // The common SPA is hosted separately on Cloudflare. Do not manage static
+  // assets, create cron schedules or delete existing deployment state here.
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json"
+}

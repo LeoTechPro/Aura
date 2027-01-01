@@ -1,0 +1,48 @@
+import { chromium } from '@playwright/test';
+import assert from 'node:assert/strict';
+const browser=await chromium.launch({...(process.env.AURA_CHROMIUM ? {executablePath:process.env.AURA_CHROMIUM} : {}),headless:true,chromiumSandbox:true});
+try {
+ const page=await browser.newPage({viewport:{width:320,height:780}});
+ const errors=[];
+ page.on('pageerror',error=>errors.push(String(error)));
+ await page.route('https://telegram.org/**',r=>r.fulfill({status:200,body:'',contentType:'application/javascript'}));
+ await page.route('**/api/**',r=>r.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:{code:'UNAUTHORIZED',message:'Unauthorized'}})}));
+ await page.goto(process.env.AURA_WEB_URL || 'http://127.0.0.1:4179/');
+ await page.getByRole('button',{name:'Попробовать демо'}).click();
+ await page.getByRole('heading',{name:'Сегодня.'}).waitFor();
+ assert.equal(await page.getByText('ДЕМО · Вымышленные данные').count(),1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.getByRole('button',{name:'Отметить состояние'}).click();
+ await page.getByRole('heading',{name:'Как ты себя чувствуешь?'}).waitFor();
+ await page.keyboard.press('Tab');
+ assert.equal(await page.evaluate(()=>document.activeElement?.textContent?.includes('Тяжело')),true);
+ await page.getByRole('button',{name:'Ровно'}).click();
+ await page.getByRole('button',{name:'Дальше'}).click();
+ await page.getByRole('heading',{name:'Сколько у тебя энергии?'}).waitFor();
+ await page.getByRole('button',{name:'Мало',exact:false}).click();
+ await page.getByRole('button',{name:'Назад',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:'Ровно'}).getAttribute('aria-pressed'),'true');
+ await page.getByRole('button',{name:'Дальше'}).click();
+ assert.equal(await page.getByRole('button',{name:'Мало'}).getAttribute('aria-pressed'),'true');
+ await page.getByRole('button',{name:'Завершить и сохранить'}).click();
+ await page.getByRole('heading',{name:'Ты уже отметил день'}).waitFor();
+ await page.getByRole('button',{name:'Выбрать этот шаг'}).click();
+ await page.getByRole('button',{name:'Выполнено'}).click();
+ await page.getByText('Шаг отмечен выполненным.').waitFor();
+ await page.getByRole('button',{name:'Цели',exact:true}).click();
+ await page.getByLabel('Что тебе важно?').fill('Синтетическая цель');
+ await page.getByRole('button',{name:'Создать цель'}).click();
+ await page.getByRole('heading',{name:'Синтетическая цель'}).waitFor();
+ await page.getByRole('button',{name:'Неделя',exact:true}).click();
+ assert.equal(await page.locator('.day-row').count(),7);
+ assert.equal(await page.getByText('Нет записей').count(),5);
+ assert.equal(await page.getByText('Готово: 1').count(),1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ // Double root font size approximates 200% text zoom without shrinking the viewport.
+ await page.evaluate(()=>document.documentElement.style.fontSize='32px');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.getByRole('button',{name:'Сегодня',exact:true}).click();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.deepEqual(errors,[]);
+ console.log('PASS: 320px, keyboard, back/draft retention, early completion, explicit demo, action, goals, 7-day gaps, 200% text size, no page errors.');
+}finally{await browser.close();}
