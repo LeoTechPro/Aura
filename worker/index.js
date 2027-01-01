@@ -55,11 +55,22 @@ button,.button{font:inherit;font-weight:600;cursor:pointer;border:1px solid colo
 </main><script>
 const themeButtons=document.querySelectorAll("[data-theme]"); function setTheme(theme){if(theme==="system")delete document.documentElement.dataset.idTheme;else document.documentElement.dataset.idTheme=theme;themeButtons.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.theme===theme)));try{localStorage.setItem("aura.theme",theme)}catch{}}let saved="system";try{saved=localStorage.getItem("aura.theme")||"system"}catch{}setTheme(["system","light","dark"].includes(saved)?saved:"system");themeButtons.forEach(b=>b.addEventListener("click",()=>setTheme(b.dataset.theme)));
 document.querySelector("#step-form").addEventListener("submit",function(e){e.preventDefault();const goal=document.querySelector("#goal").value.trim();const energy=new FormData(e.target).get("energy");if(!goal)return;const steps={low:"2 минуты: запишите один конкретный результат, который приблизит к цели.",medium:"10 минут: выберите самое маленькое действие и выполните его без отвлечений.",high:"25 минут: выделите один измеримый результат и завершите первый рабочий блок."};const result=document.querySelector("#step-result");result.textContent=steps[energy];result.hidden=false;});</script></body></html>`;
+// Only the fixed, licensed files in FONT_DATA may enter this cache.
+const fontFiles = new Map();
+function fontBytes(name) {
+  if (!fontFiles.has(name)) {
+    const text = FONT_DATA[name];
+    const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(text)
+      : Uint8Array.from(atob(text), c => c.charCodeAt(0));
+    fontFiles.set(name, bytes);
+  }
+  return fontFiles.get(name);
+}
 export default {async fetch(request) {
   const path=new URL(request.url).pathname;
   if(path==="/mcp")return mcp(request);
   if(path==="/assets/aura-theme.css" && typeof AURA_THEME_CSS!=="undefined")return new Response(AURA_THEME_CSS,{headers:{"content-type":"text/css; charset=utf-8","cache-control":"public,max-age=3600"}});
-  if(path.startsWith("/fonts/") && typeof FONT_DATA!=="undefined" && Object.hasOwn(FONT_DATA,path.slice(7))){const name=path.slice(7);const bytes=Uint8Array.from(atob(FONT_DATA[name]),c=>c.charCodeAt(0));return new Response(bytes,{headers:{"content-type":name.endsWith(".woff2")?"font/woff2":"text/plain; charset=utf-8","cache-control":"public,max-age=86400","x-content-type-options":"nosniff"}});}
+  if(path.startsWith("/fonts/") && typeof FONT_DATA!=="undefined" && Object.hasOwn(FONT_DATA,path.slice(7))){const name=path.slice(7);const bytes=fontBytes(name);return new Response(bytes,{headers:{"content-type":name.endsWith(".woff2")?"font/woff2":"text/plain; charset=utf-8","cache-control":"public,max-age=86400","x-content-type-options":"nosniff"}});}
   if(path==="/healthz")return Response.json({ok:true,telegram_data_connected:false},{headers:{"cache-control":"no-store"}});
   if(path!=="/")return new Response("Not found",{status:404});
   if(request.method!=="GET"&&request.method!=="HEAD")return new Response("Method not allowed",{status:405});

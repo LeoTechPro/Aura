@@ -25,3 +25,11 @@ test("Aura night and day text and action contrast",async()=>{
  assert.equal(palettes.length,3);
  for(const p of palettes)for(const [a,b] of [["text","bg"],["text","surface"],["muted","bg"],["muted","surface"],["on-primary","primary"],["on-accent","accent"]])assert.ok(ratio(p[a],p[b])>=4.5,a+" "+b+" "+ratio(p[a],p[b]));
 });
+test("font cache is bounded to bundled names and response bytes are independent",async()=>{
+ const req=name=>worker.fetch(new Request(origin+'/fonts/'+name));
+ const first=new Uint8Array(await (await req('intDataDisplay-Regular.woff2')).arrayBuffer());
+ first.fill(0);
+ const next=new Uint8Array(await (await req('intDataDisplay-Regular.woff2')).arrayBuffer());
+ assert.equal(Buffer.from(next.slice(0,4)).toString(),'wOF2');
+ for (const name of ['toString','__proto__','unknown.woff2']) assert.equal((await req(name)).status,404);
+});
